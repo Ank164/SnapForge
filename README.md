@@ -80,7 +80,7 @@ Runs a capture, all annotation types, the save/load round-trip, effects and undo
 A video-only run is available with `--selftest <dir> video`. It records a test window for about 3 s with a pause, then checks the duration, audio track, orientation, trimming and GIF export.
 
 ## Notes
-- Video uses the software H.264 encoder. On this machine the hardware (GPU) encoder stalled after a few frames, so `VideoRecorder.HardwareEncoding` is off by default.
+- Video uses the software H.264 encoder. (Untested)
 
 ## Roadmap ideas
 - Webcam overlay, click highlights and cutting out the middle of a recording
