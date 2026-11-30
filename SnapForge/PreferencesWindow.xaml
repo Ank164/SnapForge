@@ -1,0 +1,161 @@
+<Window x:Class="SnapForge.PreferencesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="SnapForge Preferences" Width="560" Height="560" MinWidth="480" MinHeight="460"
+        Background="{DynamicResource Bg}" Foreground="{DynamicResource Fg}" FontFamily="Segoe UI" FontSize="13"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="True">
+    <Window.Resources>
+        <Style x:Key="PrefTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource FgDim}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="b" Padding="16,8" BorderThickness="0,0,0,2" BorderBrush="Transparent" Background="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="{DynamicResource Hover}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="b" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="Group" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Panel}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="GroupTitle" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource FgDim}"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="22,0,0,6"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource ComboBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Fg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ComboBorder}"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Tabs -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="12,6,12,0">
+            <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="TabGeneral" Content="General" GroupName="pt" Style="{StaticResource PrefTab}" Checked="Tab_Checked" IsChecked="True"/>
+                <RadioButton x:Name="TabCapture" Content="Capture" GroupName="pt" Style="{StaticResource PrefTab}" Checked="Tab_Checked"/>
+                <RadioButton x:Name="TabHotkeys" Content="Hotkeys" GroupName="pt" Style="{StaticResource PrefTab}" Checked="Tab_Checked"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Buttons -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="12,10">
+            <DockPanel LastChildFill="False">
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="{DynamicResource FgDim}" TextWrapping="Wrap" MaxWidth="250"/>
+                <Button DockPanel.Dock="Right" Content="Apply" Width="84" Style="{StaticResource BarButton}" Background="{DynamicResource Panel2}" Margin="8,0,0,0" Click="Apply_Click"/>
+                <Button DockPanel.Dock="Right" Content="Cancel" Width="84" Style="{StaticResource BarButton}" Background="{DynamicResource Panel2}" Margin="8,0,0,0" Click="Cancel_Click" IsCancel="True"/>
+                <Button DockPanel.Dock="Right" Content="OK" Width="84" Style="{StaticResource FlatButton}" Background="{DynamicResource Accent}" Click="Ok_Click" IsDefault="True">
+                </Button>
+            </DockPanel>
+        </Border>
+
+        <Grid Margin="16,14,16,4">
+            <!-- General -->
+            <ScrollViewer x:Name="GeneralPage" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Startup" Style="{StaticResource GroupTitle}"/>
+                            <CheckBox x:Name="StartupCheck" Content="Run SnapForge when Windows starts"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Starts quietly in the system tray so your capture hotkeys are always ready."/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Appearance" Style="{StaticResource GroupTitle}"/>
+                            <DockPanel>
+                                <TextBlock Text="Theme" VerticalAlignment="Center" Width="110"/>
+                                <ComboBox x:Name="ThemeBox" Width="200" HorizontalAlignment="Left" Style="{StaticResource DarkCombo}">
+                                    <ComboBoxItem Content="Dark"/>
+                                    <ComboBoxItem Content="Light"/>
+                                    <ComboBoxItem Content="Use Windows setting"/>
+                                </ComboBox>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Library" Style="{StaticResource GroupTitle}"/>
+                            <TextBlock Text="Captures and recordings are saved here automatically." Foreground="{DynamicResource FgDim}" FontSize="11.5" Margin="0,0,0,6"/>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Open" Style="{StaticResource BarButton}" Background="{DynamicResource Panel2}" Margin="6,0,0,0" Click="OpenLibrary_Click"/>
+                                <Button DockPanel.Dock="Right" Content="Browse…" Style="{StaticResource BarButton}" Background="{DynamicResource Panel2}" Margin="6,0,0,0" Click="BrowseLibrary_Click"/>
+                                <TextBox x:Name="LibraryBox" Height="30"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Capture -->
+            <ScrollViewer x:Name="CapturePage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Screenshots" Style="{StaticResource GroupTitle}"/>
+                            <CheckBox x:Name="HideCheck" Content="Hide SnapForge windows during capture"/>
+                            <CheckBox x:Name="MagnifierCheck" Content="Show magnifier"/>
+                            <CheckBox x:Name="CrosshairCheck" Content="Show crosshair lines"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Video recording" Style="{StaticResource GroupTitle}"/>
+                            <CheckBox x:Name="CountdownCheck" Content="Show 3-2-1 countdown before recording"/>
+                            <CheckBox x:Name="ScaleCheck" Content="Scale recordings down to 1920 × 1080 (recommended)"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Smaller files that play everywhere. Turn off to keep up to 4K."/>
+                            <CheckBox x:Name="HardwareCheck" Content="Use hardware-accelerated (GPU) encoding"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Faster with less CPU, but some GPUs and Remote Desktop sessions stall. If a recording fails to save, turn this off."/>
+                            <DockPanel Margin="0,6,0,0">
+                                <TextBlock Text="Video quality" VerticalAlignment="Center" Width="110"/>
+                                <ComboBox x:Name="QualityBox" Width="250" HorizontalAlignment="Left" Style="{StaticResource DarkCombo}">
+                                    <ComboBoxItem Content="Standard (15 fps)"/>
+                                    <ComboBoxItem Content="High (30 fps) — recommended"/>
+                                    <ComboBoxItem Content="Very high (60 fps)"/>
+                                </ComboBox>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Hotkeys -->
+            <DockPanel x:Name="HotkeysPage" Visibility="Collapsed">
+                <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,8" LastChildFill="False">
+                    <Button DockPanel.Dock="Right" Content="Restore Defaults" Style="{StaticResource BarButton}" Background="{DynamicResource Panel2}" Click="RestoreDefaults_Click"/>
+                    <TextBlock Text="Choose “None” to turn a hotkey off." VerticalAlignment="Center" Foreground="{DynamicResource FgDim}" FontSize="11.5"/>
+                </DockPanel>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="HotkeyRows"/>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

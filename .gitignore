@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+*.tmp
+
+# IDE / user files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# OS
+Thumbs.db
+Desktop.ini
