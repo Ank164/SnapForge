@@ -86,6 +86,9 @@ namespace SnapForge
             menu.Items.Add("Capture full screen", null, (s, e) => QueueCapture(CaptureMode.FullScreen, false));
             menu.Items.Add("Scrolling capture", null, (s, e) => QueueCapture(CaptureMode.Scrolling, false));
             menu.Items.Add("Record video / stop recording", null, (s, e) => Dispatcher.BeginInvoke(new Action(async () => await ToggleRecording())));
+            var repeat = new System.Windows.Forms.ToolStripMenuItem("Repeat last capture", null, (s, e) => Dispatcher.BeginInvoke(new Action(async () => await RepeatLastCapture())));
+            menu.Items.Add(repeat);
+            menu.Opening += (s, e) => repeat.Text = $"Repeat last capture ({LastCaptureDescription})";
             menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
             menu.Items.Add("Open capture window", null, (s, e) => ShowLauncher());
             menu.Items.Add("Open editor", null, (s, e) => ShowEditor());
@@ -152,6 +155,9 @@ namespace SnapForge
                 case "scroll":
                     if (!IsRecording) QueueCapture(CaptureMode.Scrolling, false);
                     break;
+                case "repeat":
+                    if (!IsRecording) Dispatcher.BeginInvoke(new Action(async () => await RepeatLastCapture()));
+                    break;
             }
             return IntPtr.Zero;
         }
@@ -199,6 +205,7 @@ namespace SnapForge
                 if (mode == CaptureMode.FullScreen)
                 {
                     result = shot;
+                    RememberCapture(0, ScreenCapture.VirtualScreen);
                 }
                 else
                 {
@@ -215,10 +222,12 @@ namespace SnapForge
                         return;
                     }
                     var action = scrolling ? OverlayAction.Scrolling : overlay.Action;
+                    var vsr = ScreenCapture.VirtualScreen;
+                    var absArea = new Int32Rect(r.X + vsr.X, r.Y + vsr.Y, r.Width, r.Height);
+                    RememberCapture(action == OverlayAction.Video ? 2 : action == OverlayAction.Scrolling ? 1 : 0, absArea);
                     if (action == OverlayAction.Video)
                     {
-                        var vs = ScreenCapture.VirtualScreen;
-                        await StartRecording(new Int32Rect(r.X + vs.X, r.Y + vs.Y, r.Width, r.Height), Settings.Current.VideoCountdown);
+                        await StartRecording(absArea, Settings.Current.VideoCountdown);
                         return;
                     }
                     if (action == OverlayAction.Scrolling)
@@ -246,6 +255,90 @@ namespace SnapForge
         }
 
         bool _editorHiddenForRecording;
+
+        // ------------------------------------------------------------------ repeat last capture (#3)
+        /// <summary>Remembers the area and kind (0 image, 1 scrolling, 2 video) for "Repeat last capture".</summary>
+        static void RememberCapture(int kind, Int32Rect abs)
+        {
+            var s = Settings.Current;
+            s.LastCaptureKind = kind;
+            s.LastCaptureX = abs.X; s.LastCaptureY = abs.Y;
+            s.LastCaptureWidth = abs.Width; s.LastCaptureHeight = abs.Height;
+            Settings.Save();
+        }
+
+        public static Int32Rect LastCaptureArea =>
+            new Int32Rect(Settings.Current.LastCaptureX, Settings.Current.LastCaptureY, Settings.Current.LastCaptureWidth, Settings.Current.LastCaptureHeight);
+
+        /// <summary>True when the remembered area still lies entirely on the current screens.</summary>
+        public static bool CanRepeat(Int32Rect abs)
+        {
+            if (Settings.Current.LastCaptureKind < 0 || abs.Width < 2 || abs.Height < 2) return false;
+            var vs = ScreenCapture.VirtualScreen;
+            if (abs.X < vs.X || abs.Y < vs.Y || abs.X + abs.Width > vs.X + vs.Width || abs.Y + abs.Height > vs.Y + vs.Height) return false;
+            // Both corners must be on a real monitor (the virtual screen can have gaps between monitors).
+            return System.Windows.Forms.Screen.AllScreens.Any(m => m.Bounds.Contains(abs.X, abs.Y)) &&
+                   System.Windows.Forms.Screen.AllScreens.Any(m => m.Bounds.Contains(abs.X + abs.Width - 1, abs.Y + abs.Height - 1));
+        }
+
+        public static string LastCaptureDescription
+        {
+            get
+            {
+                var s = Settings.Current;
+                if (s.LastCaptureKind < 0) return "nothing yet";
+                string kind = s.LastCaptureKind switch { 1 => "Scrolling", 2 => "Video", _ => "Image" };
+                return $"{kind} {s.LastCaptureWidth} × {s.LastCaptureHeight}";
+            }
+        }
+
+        /// <summary>Captures the same area as last time without the selection overlay; falls back to a normal capture.</summary>
+        public async Task RepeatLastCapture()
+        {
+            var s = Settings.Current;
+            var abs = LastCaptureArea;
+            if (!CanRepeat(abs))
+            {
+                _tray?.ShowBalloonTip(2500, "Repeat last capture",
+                    s.LastCaptureKind < 0 ? "No previous capture yet, so choose an area." : "The last capture area is no longer on screen, so choose an area.",
+                    System.Windows.Forms.ToolTipIcon.Info);
+                await CaptureFromSettings();
+                return;
+            }
+            if (s.LastCaptureKind == 2)
+            {
+                if (_recorder == null && !_capturing) await StartRecording(abs, s.VideoCountdown);
+                return;
+            }
+            if (_capturing) return;
+            _capturing = true;
+            bool launcherWasVisible = _launcher != null && _launcher.IsVisible;
+            bool editorHidden = false;
+            try
+            {
+                _launcher?.Hide();
+                editorHidden = HideEditorForCapture();
+                await Task.Delay(launcherWasVisible || editorHidden ? 250 : 60);
+                var vs = ScreenCapture.VirtualScreen;
+                var rel = new Int32Rect(abs.X - vs.X, abs.Y - vs.Y, abs.Width, abs.Height);
+                BitmapSource result;
+                if (s.LastCaptureKind == 1)
+                {
+                    var sr = await ScrollingCapture.Run(rel);
+                    result = sr.Image;
+                }
+                else
+                {
+                    result = ScreenCapture.Crop(ScreenCapture.CaptureVirtualScreen(s.IncludeCursor), rel);
+                }
+                HandleCapture(result);
+            }
+            finally
+            {
+                _capturing = false;
+                if (!IsRecording) RestoreEditor(editorHidden);
+            }
+        }
 
         /// <summary>Preferences > Capture > "Hide SnapForge during capture".</summary>
         bool HideEditorForCapture()
@@ -293,6 +386,7 @@ namespace SnapForge
                     var vs = ScreenCapture.VirtualScreen;
                     area = new Int32Rect(r.X + vs.X, r.Y + vs.Y, r.Width, r.Height);
                 }
+                RememberCapture(2, area);
                 await StartRecording(area, Settings.Current.VideoCountdown);
             }
             finally
@@ -413,7 +507,7 @@ namespace SnapForge
             }
             else
             {
-                _tray.ShowBalloonTip(2500, "SnapForge",
+                _tray?.ShowBalloonTip(2500, "SnapForge",
                     copied ? "Capture copied to the clipboard and saved to your library." : "Capture saved to your library.",
                     System.Windows.Forms.ToolTipIcon.Info);
                 _editor?.RefreshTray();

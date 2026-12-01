@@ -14,6 +14,70 @@ namespace SnapForge
     {
         public static async Task<int> Run(string outDir, string only = null)
         {
+            if (only != null && only.StartsWith("smart:"))
+            {
+                // Diagnostics: overlay smart selection over real app windows (read-only, no input sent).
+                Directory.CreateDirectory(outDir);
+                var mlog = new List<string>();
+                void MLog(string s) { mlog.Add(s); File.WriteAllLines(Path.Combine(outDir, "selftest.log"), mlog); }
+                Settings.Load();
+                Settings.Current.SmartSelect = true;
+                foreach (var name in only.Substring(6).Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var proc = System.Diagnostics.Process.GetProcessesByName(name).FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero);
+                    if (proc == null) { MLog($"{name}: no window"); continue; }
+                    Native.SetForegroundWindow(proc.MainWindowHandle);
+                    await Task.Delay(1000);
+                    Native.GetWindowRect(proc.MainWindowHandle, out var wr);
+                    int cx = (wr.Left + wr.Right) / 2, cy = wr.Top + (int)((wr.Bottom - wr.Top) * 0.55);
+                    var shot = ScreenCapture.CaptureVirtualScreen(false);
+                    var ov = new CaptureOverlay(shot, ScreenCapture.EnumerateWindows(), null);
+                    ov.Show();
+                    await Task.Delay(300);
+                    var first = await ov.SmartAtForTest(cx, cy, 0);
+                    await Task.Delay(4500);
+                    var later = await ov.SmartAtForTest(cx, cy, 0);
+                    var up1 = await ov.SmartAtForTest(cx, cy, 1);
+                    await ov.SmartAtForTest(cx, cy, 0);
+                    await Task.Delay(200);
+                    SaveWindow(ov, Path.Combine(outDir, $"smart-{name}.png"), 0.6);
+                    ov.Close();
+                    string S(Int32Rect? r) => r is Int32Rect x ? $"{x.Width}x{x.Height}" : "none";
+                    MLog($"{name}: window {wr.Right - wr.Left}x{wr.Bottom - wr.Top}; hover at page centre → first {S(first)}, after rescans {S(later)}, one wheel step up {S(up1)}");
+                }
+                MLog("DONE");
+                return 0;
+            }
+            if (only != null && only.StartsWith("scan:"))
+            {
+                // Diagnostics: --selftest <dir> scan:procA,procB  (read-only: walks window structure, no input)
+                Directory.CreateDirectory(outDir);
+                var slog = new List<string>();
+                void SLog(string s) { slog.Add(s); File.WriteAllLines(Path.Combine(outDir, "selftest.log"), slog); }
+                var names = only.Substring(5).Split(',', StringSplitOptions.RemoveEmptyEntries);
+                var wins = ScreenCapture.EnumerateWindows();
+                var vs = ScreenCapture.VirtualScreen;
+                foreach (var name in names)
+                {
+                    foreach (var p in System.Diagnostics.Process.GetProcessesByName(name).Where(p => p.MainWindowHandle != IntPtr.Zero))
+                    {
+                        var w = wins.FirstOrDefault(x => x.Handle == p.MainWindowHandle);
+                        if (w == null) { SLog($"{name}: main window not visible"); continue; }
+                        var abs = new Int32Rect(w.Bounds.X + vs.X, w.Bounds.Y + vs.Y, w.Bounds.Width, w.Bounds.Height);
+                        for (int pass = 1; pass <= 2; pass++)
+                        {
+                            var rects = await Task.Run(() => UiElementCache.Scan(w.Handle, abs));
+                            int cx = abs.X + abs.Width / 2, cy = abs.Y + abs.Height / 2;
+                            var hit = rects.Where(r => cx >= r.X && cy >= r.Y && cx < r.X + r.Width && cy < r.Y + r.Height)
+                                           .OrderBy(r => (long)r.Width * r.Height).FirstOrDefault();
+                            SLog($"{name} pass {pass}: {UiElementCache.LastStats}; centre picks {(hit.Width > 0 ? $"{hit.Width}x{hit.Height}" : "nothing (whole window)")} of window {abs.Width}x{abs.Height}");
+                            if (pass == 1) await Task.Delay(2000);
+                        }
+                    }
+                }
+                SLog("DONE");
+                return 0;
+            }
             if (only == "features")
             {
                 Directory.CreateDirectory(outDir);
@@ -576,6 +640,87 @@ namespace SnapForge
             await Task.Delay(400);
             SaveWindow(prefs, Path.Combine(outDir, "prefs-editor.png"));
             prefs.Close();
+
+            await IssueTests(outDir, Check, Log);
+        }
+
+        static T FindChild<T>(DependencyObject root, string name) where T : FrameworkElement
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                if (c is T t && t.Name == name) return t;
+                if (FindChild<T>(c, name) is T found) return found;
+            }
+            return null;
+        }
+
+        /// <summary>#3 repeat last capture, #12 delete button on library thumbnails.</summary>
+        static async Task IssueTests(string outDir, Action<bool, string> Check, Action<string> Log)
+        {
+            var s = Settings.Current;
+            s.OpenInEditor = false; s.CopyToClipboard = false; s.Effect = 0; s.Share = 0; s.ConfirmDelete = false;
+
+            // ---- #3 Repeat last capture
+            Check(Hotkeys.Label("repeat") == "Ctrl+Shift+Alt+Print Screen", "repeat hotkey default " + Hotkeys.Label("repeat"));
+            var grid = new System.Windows.Controls.Grid { Width = 300, Height = 200 };
+            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition());
+            grid.RowDefinitions.Add(new System.Windows.Controls.RowDefinition());
+            var red = new System.Windows.Controls.Border { Background = Brushes.Red };
+            var blue = new System.Windows.Controls.Border { Background = Brushes.Blue };
+            System.Windows.Controls.Grid.SetRow(blue, 1);
+            grid.Children.Add(red); grid.Children.Add(blue);
+            var win = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, SizeToContent = SizeToContent.WidthAndHeight, Left = 260, Top = 220, Topmost = true, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual, Content = grid };
+            win.Show();
+            await Task.Delay(500);
+            var tl = grid.PointToScreen(new Point(0, 0));
+            var br = grid.PointToScreen(new Point(grid.ActualWidth, grid.ActualHeight));
+            var area = new Int32Rect((int)tl.X, (int)tl.Y, (int)(br.X - tl.X), (int)(br.Y - tl.Y));
+            s.LastCaptureKind = 0; s.LastCaptureX = area.X; s.LastCaptureY = area.Y; s.LastCaptureWidth = area.Width; s.LastCaptureHeight = area.Height;
+            Check(App.CanRepeat(App.LastCaptureArea), "last capture area is repeatable while on screen");
+
+            var before = Library.List().ToList();
+            await App.Current.RepeatLastCapture();
+            var added = Library.List().Except(before).ToList();
+            win.Close();
+            Check(added.Count == 1, $"repeat created one new capture ({added.Count})");
+            if (added.Count == 1)
+            {
+                var (img, _) = Library.Load(added[0]);
+                var px = Pixels(img);
+                (byte r, byte g, byte b) At(int x, int y) { int i = (y * img.PixelWidth + x) * 4; return (px[i + 2], px[i + 1], px[i]); }
+                var top = At(5, 5); var bot = At(5, img.PixelHeight - 5);
+                Check(img.PixelWidth == area.Width && img.PixelHeight == area.Height && top.r > 200 && top.b < 60 && bot.b > 200 && bot.r < 60,
+                      $"repeat captured the same area {img.PixelWidth}x{img.PixelHeight} (top {top}, bottom {bot})");
+            }
+            var vs = ScreenCapture.VirtualScreen;
+            Check(!App.CanRepeat(new Int32Rect(vs.X - 5000, vs.Y, 300, 200)), "an off-screen area is not repeated (falls back to choosing an area)");
+            s.LastCaptureKind = -1;
+            Check(!App.CanRepeat(new Int32Rect(area.X, area.Y, area.Width, area.Height)), "no previous capture → falls back to choosing an area");
+
+            // ---- #12 Delete button on library thumbnails
+            EditorWindow.PermanentDeleteForTests = true;
+            var keep = Library.CreateNew(MakeSample());
+            var victim = Library.CreateNew(RenderBlock(200, 120, dc => dc.DrawRectangle(Brushes.Orange, null, new Rect(0, 0, 200, 120))));
+            var ed = new EditorWindow();
+            ed.Show();
+            ed.OpenDocument(keep);
+            await Task.Delay(600);
+            var item = ed.TrayList.Items.OfType<LibraryItem>().First(i => i.Path == victim);
+            ed.TrayList.SelectedItem = ed.TrayList.Items.OfType<LibraryItem>().First(i => i.Path == keep);
+            await Task.Delay(300);
+            var keepContainer = (System.Windows.Controls.ListBoxItem)ed.TrayList.ItemContainerGenerator.ContainerFromItem(ed.TrayList.SelectedItem);
+            var x = keepContainer != null ? FindChild<System.Windows.Controls.Button>(keepContainer, "DeleteBtn") : null;
+            Check(x != null && x.IsVisible, "✕ delete button shows on the selected thumbnail");
+            SaveWindow(ed, Path.Combine(outDir, "tray-delete-button.png"), 0.8);
+            int count = ed.TrayList.Items.Count;
+            ed.DeleteLibraryItem(item);
+            await Task.Delay(300);
+            Check(!File.Exists(victim) && ed.TrayList.Items.Count == count - 1 && ed.TrayList.Items.OfType<LibraryItem>().All(i => i.Path != victim),
+                  "deleting via the thumbnail removes the file and its thumbnail");
+            Check(File.Exists(keep) && ed.Board.Image != null, "the open capture is untouched when another item is deleted");
+            ed.Close();
+            EditorWindow.PermanentDeleteForTests = false;
         }
 
         static bool _noAudio;

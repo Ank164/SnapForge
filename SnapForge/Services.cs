@@ -38,6 +38,12 @@ namespace SnapForge
         public bool ShowMagnifier { get; set; } = true;
         public bool ShowCrosshair { get; set; } = true;
         public bool SmartSelect { get; set; } = true;
+        /// <summary>Repeat last capture: -1 = none yet, 0 = image, 1 = scrolling, 2 = video. Area is absolute screen pixels.</summary>
+        public int LastCaptureKind { get; set; } = -1;
+        public int LastCaptureX { get; set; }
+        public int LastCaptureY { get; set; }
+        public int LastCaptureWidth { get; set; }
+        public int LastCaptureHeight { get; set; }
         // Editor preferences
         public string DefaultSaveFormat { get; set; } = "png";
         public int JpegQuality { get; set; } = 92;

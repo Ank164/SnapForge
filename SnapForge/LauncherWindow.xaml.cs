@@ -67,6 +67,7 @@ namespace SnapForge
             MenuFullItem.InputGestureText = Hotkeys.Label("full");
             MenuScrollItem.InputGestureText = Hotkeys.Label("scroll");
             MenuRecordItem.InputGestureText = Hotkeys.Label("record");
+            MenuRepeatItem.InputGestureText = Hotkeys.Label("repeat");
             HotkeyText.Text = CurrentTab == 2 ? Hotkeys.Label("record") : Hotkeys.Label("capture");
             VideoHint.Text = $"Press {Hotkeys.Label("record")} again (or Stop) to finish. Recordings open in the editor for trimming and GIF export.";
         }
@@ -139,6 +140,7 @@ namespace SnapForge
         async void MenuAll_Click(object sender, RoutedEventArgs e) => await App.Current.StartCapture(CaptureMode.AllInOne, true);
         async void MenuFull_Click(object sender, RoutedEventArgs e) => await App.Current.StartCapture(CaptureMode.FullScreen, true);
         async void MenuScroll_Click(object sender, RoutedEventArgs e) => await App.Current.StartCapture(CaptureMode.Scrolling, true);
+        async void MenuRepeat_Click(object sender, RoutedEventArgs e) => await App.Current.RepeatLastCapture();
 
         void Editor_Click(object sender, RoutedEventArgs e) => App.Current.ShowEditor();
         void Preferences_Click(object sender, RoutedEventArgs e) => App.Current.ShowPreferences();

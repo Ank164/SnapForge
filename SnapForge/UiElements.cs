@@ -15,7 +15,7 @@ namespace SnapForge
     /// </summary>
     public sealed class UiElementCache
     {
-        const int MaxElements = 4000, MaxDepth = 14;
+        const int MaxElements = 6000, MaxDepth = 40; // web pages nest far deeper than desktop UI
         static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(2.5);
 
         readonly ConcurrentDictionary<IntPtr, List<Int32Rect>> _done = new ConcurrentDictionary<IntPtr, List<Int32Rect>>();
@@ -30,20 +30,46 @@ namespace SnapForge
             if (_done.TryGetValue(hwnd, out var list)) return list;
             if (_started.TryAdd(hwnd, true))
             {
-                Task.Run(() =>
+                Task.Run(async () =>
                 {
                     List<Int32Rect> rects;
                     try { rects = Scan(hwnd, windowAbs); } catch { rects = new List<Int32Rect>(); }
                     _done[hwnd] = rects;
                     Ready?.Invoke(hwnd);
+
+                    // Browsers (Chromium, Firefox) only build their full page tree after the first
+                    // accessibility request, so look again shortly and use the richer result.
+                    foreach (var wait in new[] { 1500, 2500 })
+                    {
+                        await Task.Delay(wait);
+                        if (_closed) return;
+                        List<Int32Rect> again;
+                        try { again = Scan(hwnd, windowAbs); } catch { continue; }
+                        if (again.Count > _done[hwnd].Count)
+                        {
+                            _done[hwnd] = again;
+                            Ready?.Invoke(hwnd);
+                        }
+                    }
                 });
             }
             return null;
         }
 
+        volatile bool _closed;
+
+        /// <summary>Stops follow-up rescans (call when the overlay closes).</summary>
+        public void Close() => _closed = true;
+
+        /// <summary>Diagnostics from the most recent scan.</summary>
+        public static string LastStats;
+
         /// <summary>Synchronous scan (used by tests).</summary>
         public static List<Int32Rect> Scan(IntPtr hwnd, Int32Rect windowAbs)
         {
+            int maxDepthSeen = 0, offscreen = 0, skippedType = 0;
+            bool depthCut = false;
+            var offscreenRects = new List<Rect>();
             var seen = new HashSet<(int, int, int, int)>();
             var list = new List<Int32Rect>();
             void Add(int x, int y, int w, int h)
@@ -80,7 +106,8 @@ namespace SnapForge
             while (queue.Count > 0 && visited < MaxElements && sw.Elapsed < MaxTime)
             {
                 var (el, depth) = queue.Dequeue();
-                if (depth >= MaxDepth) continue;
+                if (depth > maxDepthSeen) maxDepthSeen = depth;
+                if (depth >= MaxDepth) { depthCut = true; continue; }
                 AutomationElement child;
                 try { child = walker.GetFirstChild(el, cr); } catch { continue; }
                 while (child != null && visited < MaxElements && sw.Elapsed < MaxTime)
@@ -91,18 +118,35 @@ namespace SnapForge
                         var r = (Rect)child.GetCachedPropertyValue(AutomationElement.BoundingRectangleProperty);
                         bool off = (bool)child.GetCachedPropertyValue(AutomationElement.IsOffscreenProperty);
                         var type = child.GetCachedPropertyValue(AutomationElement.ControlTypeProperty) as ControlType;
-                        if (!off && !r.IsEmpty && r.Width > 0 && r.Height > 0)
+                        if (off) offscreen++;
+                        bool hasRect = !r.IsEmpty && r.Width > 0 && r.Height > 0;
+                        if (hasRect)
                         {
                             // Bare labels and icons are rarely what you want to capture; their button/panel is.
-                            if (type != ControlType.Text && type != ControlType.Image)
-                                Add((int)Math.Round(r.X), (int)Math.Round(r.Y), (int)Math.Round(r.Width), (int)Math.Round(r.Height));
-                            queue.Enqueue((child, depth + 1));
+                            if (type == ControlType.Text || type == ControlType.Image) skippedType++;
+                            else if (off) offscreenRects.Add(r);
+                            else Add((int)Math.Round(r.X), (int)Math.Round(r.Y), (int)Math.Round(r.Width), (int)Math.Round(r.Height));
                         }
+                        // Always look inside containers: browsers (Firefox especially) mark some outer
+                        // containers off-screen or give them no bounds although their content is visible.
+                        // Only skip subtrees that are clearly outside the window.
+                        bool outside = hasRect && (r.Right <= windowAbs.X || r.Bottom <= windowAbs.Y ||
+                                                   r.Left >= windowAbs.X + windowAbs.Width || r.Top >= windowAbs.Y + windowAbs.Height);
+                        if (!outside) queue.Enqueue((child, depth + 1));
                     }
                     catch { }
                     try { child = walker.GetNextSibling(child, cr); } catch { child = null; }
                 }
             }
+            // Some apps (Firefox-based browsers) flag nearly everything "off-screen", even visible page content.
+            // When the flag is clearly unreliable, fall back to position: anything inside the window counts.
+            bool distrustOffscreen = visited > 20 && offscreen > visited * 0.7;
+            if (distrustOffscreen)
+                foreach (var r in offscreenRects)
+                    Add((int)Math.Round(r.X), (int)Math.Round(r.Y), (int)Math.Round(r.Width), (int)Math.Round(r.Height));
+
+            string stop = sw.Elapsed >= MaxTime ? "time limit" : visited >= MaxElements ? "element limit" : depthCut ? "depth limit" : "complete";
+            LastStats = $"{list.Count} rects, {visited} visited, depth {maxDepthSeen}, {offscreen} offscreen{(distrustOffscreen ? " (flag ignored)" : "")}, {skippedType} text/image, {sw.ElapsedMilliseconds} ms, stopped: {stop}";
             return list;
         }
     }

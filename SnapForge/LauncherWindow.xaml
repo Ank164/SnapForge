@@ -137,6 +137,8 @@
                             <MenuItem Header="Full screen" x:Name="MenuFullItem" Click="MenuFull_Click"/>
                             <MenuItem Header="Scrolling" x:Name="MenuScrollItem" Click="MenuScroll_Click"/>
                             <MenuItem Header="Record video" x:Name="MenuRecordItem" Click="Record_Click"/>
+                            <Separator/>
+                            <MenuItem Header="Repeat last capture" x:Name="MenuRepeatItem" Click="MenuRepeat_Click"/>
                         </MenuItem>
                         <MenuItem Header="_View" Foreground="White">
                             <MenuItem x:Name="TopmostItem" Header="Always on top" IsCheckable="True" Click="Topmost_Click"/>

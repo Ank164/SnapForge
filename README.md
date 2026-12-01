@@ -24,6 +24,7 @@ Or build once and launch `SnapForge\bin\Release\net10.0-windows10.0.19041.0\Snap
   - Sticky headers and footers (title bars, toolbars, status bars) appear only once
   - The scrollbar is cropped out automatically
   - The progress panel never appears in the capture
+- **Repeat last capture**: **Ctrl+Shift+Alt+Print Screen** (or Capture menu / tray) captures the same area again, image, scrolling or video, without the selection overlay. If the area is no longer on screen, you choose a new one.
 - Delay timer (3/5/10 s), optional mouse cursor, auto-copy to clipboard
 - Tray icon plus a compact capture window. Per-monitor DPI aware, works across monitors.
 
@@ -53,7 +54,7 @@ Or build once and launch `SnapForge\bin\Release\net10.0-windows10.0.19041.0\Snap
 
 **Library**
 - Every capture is saved automatically to `Pictures\SnapForge Library` as a `.snapx` file (a zip with the original image, the annotations as JSON, and a flattened preview), so it stays editable later
-- A thumbnail tray along the bottom of the editor. Right-click a thumbnail to copy it, show it in Explorer, or delete it (goes to the Recycle Bin).
+- A thumbnail tray along the bottom of the editor. Hover a thumbnail and click its **✕** to delete it (goes to the Recycle Bin), or right-click to copy it, show it in Explorer, or delete it.
 - Open or drag in any PNG/JPG to annotate it
 
 ## Preferences (File > Preferences, or the tray menu)
