@@ -16,7 +16,9 @@ Or build once and launch `SnapForge\bin\Release\net10.0-windows10.0.19041.0\Snap
 ## Features (v0.1)
 
 **Capture**
-- **All-in-One**: press **Print Screen** (fallback **Ctrl+Shift+X**). The screen freezes, the window under the cursor is highlighted (click to take it), or drag to select a region. A magnifier shows exact pixel position and colour. Enter = full screen, Esc / right-click = cancel.
+- **All-in-One**: press **Print Screen**. The screen freezes and the UI element under the cursor is highlighted. Click to take it, or drag to select a region. Then choose Image, Video or Scrolling.
+  - **Smart selection:** highlights panels, toolbars, lists and buttons inside windows (UI Automation). Hover over a title bar for the whole window; the mouse wheel steps to a larger or smaller element.
+  - A magnifier shows the exact pixel position and colour. Enter = full screen, Esc / right-click = cancel.
 - **Full screen** of all monitors: **Ctrl+Shift+Print Screen**
 - **Scrolling capture**: **Ctrl+Alt+Print Screen**, the "Scrolling" mode in the capture window, or the tray menu. Click a window or drag over the area that scrolls. SnapForge scrolls it with the mouse wheel and stitches the frames into one long image. It starts from the current scroll position and stops at the end, at 20,000 px, or when you press **Esc** or **Stop**.
   - Sticky headers and footers (title bars, toolbars, status bars) appear only once
@@ -39,7 +41,9 @@ Or build once and launch `SnapForge\bin\Release\net10.0-windows10.0.19041.0\Snap
   - copying or dragging the file into other apps
 
 **Editor**
-- Tools: Select (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H), Pen (P), Text (T), Callout (C), Step numbers (N), Blur/pixelate (B), Spotlight (O), Crop (X)
+- Tools: Select (V), Arrow (A), Line (L), Rectangle (R), Ellipse (E), Highlight (H), Pen (P), Text (T), Callout (C), Step numbers (N), Blur/pixelate (B), Spotlight (O), Stamp (K), Crop (X)
+- **Quick Styles:** a gallery of style presets for each tool. Click to apply, **+** to save the current look, right-click to delete, and **⋯** to restore the defaults.
+- **Stamps:** check, cross, warning, info, question, star, heart, plus/minus, next, mouse pointer, click target, and coloured badges (NEW, TODO, DONE, BUG, DRAFT, APPROVED, IMPORTANT, CONFIDENTIAL). Add your own PNG/JPG images with **+**; they are embedded in the capture.
 - Every annotation stays an editable object: move, resize with handles, recolour, change thickness, size, opacity and drop shadow, bring to front or send to back, duplicate, nudge with the arrow keys
 - Shift constrains lines to 45° and rectangles to squares
 - Effects: borders, drop shadow, rotate
@@ -58,8 +62,9 @@ Or build once and launch `SnapForge\bin\Release\net10.0-windows10.0.19041.0\Snap
   - Theme: Dark / Light / Use Windows setting (switches live, including window title bars)
   - Library folder
 - **Capture:**
-  - hide SnapForge during capture, magnifier, crosshair lines
+  - hide SnapForge during capture, smart UI-element selection, magnifier, crosshair lines
   - video: 3-2-1 countdown, scale down to 1080p, GPU encoding (off by default), quality (15/30/60 fps)
+- **Editor:** default save format, JPEG quality, the folder Save As starts in, zoom when opening (fit / 100%), text font, library tray on/off, delete confirmation
 - **Hotkeys:**
   - every hotkey can be changed or set to None
   - duplicates are rejected, and keys taken by another app are flagged

@@ -37,6 +37,19 @@ namespace SnapForge
         public int Theme { get; set; }
         public bool ShowMagnifier { get; set; } = true;
         public bool ShowCrosshair { get; set; } = true;
+        public bool SmartSelect { get; set; } = true;
+        // Editor preferences
+        public string DefaultSaveFormat { get; set; } = "png";
+        public int JpegQuality { get; set; } = 92;
+        /// <summary>0 = remember the last Save As folder, 1 = always start in SaveFolder.</summary>
+        public int SaveFolderMode { get; set; }
+        public string SaveFolder { get; set; }
+        public string LastSaveFolder { get; set; }
+        /// <summary>0 = fit to window, 1 = actual size.</summary>
+        public int DefaultZoom { get; set; }
+        public string DefaultFont { get; set; } = "Segoe UI";
+        public bool ShowTray { get; set; } = true;
+        public bool ConfirmDelete { get; set; } = true;
         public bool HideDuringCapture { get; set; } = true;
         public bool VideoScale1080 { get; set; } = true;
         public bool HardwareEncoding { get; set; }
@@ -261,7 +274,7 @@ namespace SnapForge
             string ext = System.IO.Path.GetExtension(file).ToLowerInvariant();
             BitmapEncoder enc = ext switch
             {
-                ".jpg" or ".jpeg" => new JpegBitmapEncoder { QualityLevel = 92 },
+                ".jpg" or ".jpeg" => new JpegBitmapEncoder { QualityLevel = Math.Clamp(Settings.Current.JpegQuality, 10, 100) },
                 ".bmp" => new BmpBitmapEncoder(),
                 ".gif" => new GifBitmapEncoder(),
                 ".tif" or ".tiff" => new TiffBitmapEncoder(),

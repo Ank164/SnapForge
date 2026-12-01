@@ -205,7 +205,7 @@ namespace SnapForge
                     bool scrolling = mode == CaptureMode.Scrolling, allInOne = mode == CaptureMode.AllInOne;
                     var windows = ScreenCapture.EnumerateWindows();
                     string help = scrolling ? "SCROLLING CAPTURE  •  Click the window or drag over the area that scrolls  •  Esc = cancel"
-                        : allInOne ? "Click a window or drag a region, then choose Image, Video or Scrolling  •  Enter = full screen  •  Esc = cancel"
+                        : allInOne ? "Click a window or UI element (title bar = whole window, wheel = bigger/smaller) or drag a region  •  Enter = full screen  •  Esc = cancel"
                         : null;
                     var overlay = new CaptureOverlay(shot, windows, help, actionBar: allInOne);
                     overlay.ShowDialog();

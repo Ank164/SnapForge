@@ -14,6 +14,19 @@ namespace SnapForge
     {
         public static async Task<int> Run(string outDir, string only = null)
         {
+            if (only == "features")
+            {
+                Directory.CreateDirectory(outDir);
+                var flog = new List<string>();
+                int ff = 0;
+                void FLog(string s) { flog.Add(s); File.WriteAllLines(Path.Combine(outDir, "selftest.log"), flog); }
+                Settings.Load();
+                Settings.Current.LibraryFolder = Path.Combine(outDir, "library");
+                try { await FeatureTests(outDir, (ok, what) => { FLog((ok ? "PASS " : "FAIL ") + what); if (!ok) ff++; }, FLog); }
+                catch (Exception ex) { FLog("FAIL exception: " + ex); ff++; }
+                FLog(ff == 0 ? "ALL PASSED" : $"{ff} FAILURE(S)");
+                return ff;
+            }
             if (only == "ui")
             {
                 Directory.CreateDirectory(outDir);
@@ -397,6 +410,172 @@ namespace SnapForge
                     ed.Close();
                 }
             }
+        }
+
+        static async Task FeatureTests(string outDir, Action<bool, string> Check, Action<string> Log)
+        {
+            Settings.Current.SmartSelect = true;
+            Settings.Current.ShowMagnifier = Settings.Current.ShowCrosshair = true;
+
+            // ---- 1. Smart selection: a window with real controls.
+            var list = new System.Windows.Controls.ListBox { Width = 160 };
+            for (int i = 1; i <= 4; i++) list.Items.Add($"Item {i}");
+            var bar = new System.Windows.Controls.StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(6) };
+            foreach (var n in new[] { "New", "Open", "Save" }) bar.Children.Add(new System.Windows.Controls.Button { Content = n, Width = 70, Height = 30, Margin = new Thickness(0, 0, 6, 0) });
+            var text = new System.Windows.Controls.TextBox { Text = "Document body", AcceptsReturn = true, Margin = new Thickness(6) };
+            var dock = new System.Windows.Controls.DockPanel();
+            System.Windows.Controls.DockPanel.SetDock(bar, System.Windows.Controls.Dock.Top);
+            System.Windows.Controls.DockPanel.SetDock(list, System.Windows.Controls.Dock.Left);
+            dock.Children.Add(bar); dock.Children.Add(list); dock.Children.Add(text);
+            var win = new Window { Title = "Smart select test", Width = 620, Height = 400, Left = 200, Top = 150, Topmost = true, Content = dock, WindowStartupLocation = WindowStartupLocation.Manual };
+            win.Show();
+            await Task.Delay(800);
+
+            Int32Rect Abs(FrameworkElement el)
+            {
+                var a = el.PointToScreen(new Point(0, 0));
+                var b = el.PointToScreen(new Point(el.ActualWidth, el.ActualHeight));
+                return new Int32Rect((int)Math.Round(a.X), (int)Math.Round(a.Y), (int)Math.Round(b.X - a.X), (int)Math.Round(b.Y - a.Y));
+            }
+            bool Near(Int32Rect? r, Int32Rect e, int tol = 3) => r is Int32Rect x &&
+                Math.Abs(x.X - e.X) <= tol && Math.Abs(x.Y - e.Y) <= tol && Math.Abs(x.Width - e.Width) <= tol && Math.Abs(x.Height - e.Height) <= tol;
+
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(win).Handle;
+            var shot = ScreenCapture.CaptureVirtualScreen(false);
+            var windows = ScreenCapture.EnumerateWindows();
+            var winInfo = windows.First(w => w.Handle == hwnd);
+            var vs = ScreenCapture.VirtualScreen;
+            var winAbs = new Int32Rect(winInfo.Bounds.X + vs.X, winInfo.Bounds.Y + vs.Y, winInfo.Bounds.Width, winInfo.Bounds.Height);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var rects = UiElementCache.Scan(hwnd, winAbs);
+            Log($"INFO UI scan found {rects.Count} elements in {sw.ElapsedMilliseconds} ms");
+            var listR = Abs(list); var textR = Abs(text); var btnR = Abs((FrameworkElement)bar.Children[1]);
+            Check(rects.Any(r => Near(r, listR)) && rects.Any(r => Near(r, textR)) && rects.Any(r => Near(r, btnR)),
+                  "UI Automation finds the list, the text box and a toolbar button");
+
+            var overlay = new CaptureOverlay(shot, windows, null);
+            overlay.Show();
+            await Task.Delay(500);
+            var onButton = await overlay.SmartAtForTest(btnR.X + btnR.Width / 2, btnR.Y + btnR.Height / 2, 0);
+            Check(Near(onButton, btnR), $"hover over a button selects just the button {onButton}");
+            var listBelowItems = await overlay.SmartAtForTest(listR.X + listR.Width / 2, listR.Y + listR.Height - 20, 0);
+            Check(Near(listBelowItems, listR), $"hover over the list background selects the list {listBelowItems}");
+            var titleBar = await overlay.SmartAtForTest(winAbs.X + winAbs.Width / 2, winAbs.Y + 12, 0);
+            Check(Near(titleBar, winAbs, 1), $"hover over the title bar selects the whole window {titleBar}");
+            var wheel = await overlay.SmartAtForTest(btnR.X + btnR.Width / 2, btnR.Y + btnR.Height / 2, 99);
+            Check(Near(wheel, winAbs, 1), "mouse wheel steps out to the whole window");
+            await overlay.SmartAtForTest(listR.X + listR.Width / 2, listR.Y + listR.Height - 20, 0);
+            await Task.Delay(200);
+            SaveWindow(overlay, Path.Combine(outDir, "smart-select.png"), 0.6);
+            overlay.Close();
+
+            Settings.Current.SmartSelect = false;
+            var off = new CaptureOverlay(shot, windows, null);
+            off.Show();
+            await Task.Delay(300);
+            var plain = await off.SmartAtForTest(btnR.X + btnR.Width / 2, btnR.Y + btnR.Height / 2, 0);
+            Check(Near(plain, winAbs, 1), "with smart selection off, hover selects the whole window");
+            off.Close();
+            Settings.Current.SmartSelect = true;
+            win.Close();
+
+            // ---- 2. Quick Styles.
+            QuickStyles.FilePath = Path.Combine(outDir, "quickstyles.json");
+            QuickStyles.ResetAllForTest();
+            int previews = 0, tools = 0;
+            foreach (Tool t in Enum.GetValues(typeof(Tool)))
+            {
+                var styles = QuickStyles.For(t);
+                if (styles.Count == 0) continue;
+                tools++;
+                foreach (var s in styles) if (QuickStyles.Preview(t, s) is BitmapSource b && b.PixelWidth == 60) previews++;
+            }
+            Check(tools == 11 && previews == Enum.GetValues(typeof(Tool)).Cast<Tool>().Sum(t => QuickStyles.For(t).Count),
+                  $"Quick Style previews render for {tools} tools ({previews} styles)");
+            var arrow = new ArrowAnnotation { Stroke = "#FF123456", Thickness = 9, Shadow = false, Opacity = 0.5 };
+            QuickStyles.Add(Tool.Arrow, QuickStyle.From(arrow));
+            QuickStyles.ResetAllForTest(); // forces a reload from disk
+            var reloaded = QuickStyles.For(Tool.Arrow).Last();
+            Check(reloaded.Stroke == "#FF123456" && reloaded.Thickness == 9 && !reloaded.Shadow, "saved Quick Style persists to disk");
+            var target = new ArrowAnnotation();
+            reloaded.ApplyTo(target);
+            Check(target.Stroke == "#FF123456" && target.Thickness == 9 && reloaded.Matches(target), "Quick Style applies to an arrow");
+            QuickStyles.Remove(Tool.Arrow, reloaded);
+            Check(!QuickStyles.For(Tool.Arrow).Any(s => s.Stroke == "#FF123456"), "Quick Style deleted");
+
+            // ---- 3. Stamps.
+            StampLibrary.CustomFolder = Path.Combine(outDir, "stamps");
+            Directory.CreateDirectory(StampLibrary.CustomFolder);
+            var customPng = Path.Combine(outDir, "logo.png");
+            SavePng(RenderBlock(80, 40, dc => { dc.DrawRoundedRectangle(Brushes.Teal, null, new Rect(0, 0, 80, 40), 8, 8); dc.DrawText(Annotation.MakeText("LOGO", "Segoe UI", 18, true, Brushes.White, 0, TextAlignment.Left), new Point(14, 8)); }), customPng);
+            StampLibrary.ImportCustom(customPng);
+            var all = StampLibrary.All();
+            Check(all.Count == StampLibrary.BuiltIn.Length + 1 && all.All(s => StampLibrary.Preview(s, "#FFE53935") is BitmapSource),
+                  $"{all.Count} stamps render (incl. 1 custom image)");
+            var stamps = new List<Annotation>();
+            double x0 = 20;
+            foreach (var s in all.Take(12))
+            {
+                var st = new StampAnnotation { Stamp = s.Id, Stroke = "#FFE53935" };
+                st.CreateDrag(new Point(x0 + 28, 60), new Point(x0 + 28, 60), false);
+                st.FinishCreate();
+                stamps.Add(st);
+                x0 += 70;
+            }
+            double bx = 20;
+            foreach (var s in all.Skip(12))
+            {
+                var st = new StampAnnotation { Stamp = s.Id, Stroke = s.Id.Contains("APPROVED") ? "#FF2E7D32" : "#FF1E88E5" };
+                if (s.ImagePath != null) st.ImageData = StampLibrary.LoadImageData(s.ImagePath);
+                st.CreateDrag(new Point(bx, 120), new Point(bx, 120), false);
+                st.FinishCreate();
+                st.Offset(new Vector(st.Bounds.Width / 2, 0));
+                bx += st.Bounds.Width + 12;
+                stamps.Add(st);
+            }
+            var canvas = new AnnotationCanvas();
+            canvas.Load(RenderBlock(900, 170, dc => dc.DrawRectangle(Brushes.White, null, new Rect(0, 0, 900, 170))), stamps);
+            SavePng(canvas.Flatten(), Path.Combine(outDir, "stamps.png"));
+            var sPath = Library.CreateNew(canvas.Image);
+            Library.Save(sPath, canvas.Image, stamps, canvas.Flatten());
+            var (_, back) = Library.Load(sPath);
+            var custom = back.OfType<StampAnnotation>().FirstOrDefault(s => s.ImageData != null);
+            Check(back.OfType<StampAnnotation>().Count() == stamps.Count && custom != null && StampLibrary.DecodeImage(custom.ImageData) != null,
+                  "stamps (incl. embedded image) survive save and reopen");
+
+            // ---- 4. Editor preferences.
+            var big = MakeSample();
+            string j50 = Path.Combine(outDir, "q50.jpg"), j95 = Path.Combine(outDir, "q95.jpg");
+            Settings.Current.JpegQuality = 50; Library.Export(big, j50);
+            Settings.Current.JpegQuality = 95; Library.Export(big, j95);
+            Check(new FileInfo(j50).Length < new FileInfo(j95).Length, $"JPEG quality setting applies ({new FileInfo(j50).Length / 1024} KB at 50 vs {new FileInfo(j95).Length / 1024} KB at 95)");
+
+            var ed = new EditorWindow();
+            ed.Show();
+            ed.OpenDocument(sPath);
+            await Task.Delay(700);
+            Settings.Current.ShowTray = false;
+            ed.ApplyPreferences();
+            Check(ed.TrayBar.Visibility == Visibility.Collapsed, "library tray can be hidden");
+            Settings.Current.ShowTray = true;
+            Settings.Current.DefaultFont = "Georgia";
+            ed.ApplyPreferences();
+            Check(((TextAnnotation)ed.Board.TemplateFor(Tool.Text)).FontName == "Georgia", "default text font applies to the Text tool");
+            ed.Board.Tool = Tool.Arrow;
+            ed.RefreshForTest();
+            await Task.Delay(400);
+            SaveWindow(ed, Path.Combine(outDir, "editor-quickstyles.png"), 0.8);
+            ed.Board.Tool = Tool.Stamp;
+            ed.RefreshForTest();
+            await Task.Delay(400);
+            SaveWindow(ed, Path.Combine(outDir, "editor-stamps.png"), 0.8);
+            ed.Close();
+
+            var prefs = new PreferencesWindow(2);
+            prefs.Show();
+            await Task.Delay(400);
+            SaveWindow(prefs, Path.Combine(outDir, "prefs-editor.png"));
+            prefs.Close();
         }
 
         static bool _noAudio;
