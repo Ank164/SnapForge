@@ -14,6 +14,39 @@ namespace SnapForge
     {
         public static async Task<int> Run(string outDir, string only = null)
         {
+            if (only != null && only.StartsWith("checkicon:"))
+            {
+                // --selftest <dir> checkicon:<exe>  → asks the Windows shell for the exe's icon at 32 and 256 px.
+                Directory.CreateDirectory(outDir);
+                var clog = new List<string>();
+                var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(only.Substring(10));
+                foreach (uint size in new uint[] { 32, 256 })
+                {
+                    using var thumb = await file.GetThumbnailAsync(Windows.Storage.FileProperties.ThumbnailMode.SingleItem, size,
+                        Windows.Storage.FileProperties.ThumbnailOptions.ResizeThumbnail);
+                    var ms = new MemoryStream();
+                    using (var st = thumb.AsStreamForRead()) st.CopyTo(ms);
+                    ms.Position = 0;
+                    var dec = BitmapDecoder.Create(ms, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                    var bmp = dec.Frames[0];
+                    SavePng(bmp, Path.Combine(outDir, $"exe-icon-{size}.png"));
+                    var px = Pixels(bmp);
+                    int w = bmp.PixelWidth, h = bmp.PixelHeight;
+                    // Sample a point inside the blue square, away from the white brackets and red dot.
+                    int sx = (int)(w * 0.5), sy = (int)(h * 0.12);
+                    int i = (sy * w + sx) * 4;
+                    clog.Add($"shell icon {size}: {w}x{h}, sample at ({sx},{sy}) RGB({px[i + 2]},{px[i + 1]},{px[i]})");
+                }
+                File.WriteAllLines(Path.Combine(outDir, "selftest.log"), clog);
+                return 0;
+            }
+            if (only == "makeicon")
+            {
+                // Build tool: --selftest <dir> makeicon  → writes <dir>\SnapForge.ico
+                Directory.CreateDirectory(outDir);
+                IconFactory.WriteIco(Path.Combine(outDir, "SnapForge.ico"));
+                return 0;
+            }
             if (only != null && only.StartsWith("smart:"))
             {
                 // Diagnostics: overlay smart selection over real app windows (read-only, no input sent).
