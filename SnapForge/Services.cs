@@ -364,6 +364,54 @@ namespace SnapForge
     {
         public static BitmapSource WindowIcon { get; } = Render(64);
 
+        /// <summary>Writes a multi-size .ico (PNG-compressed frames) of the logo — used to build SnapForge.ico.</summary>
+        public static void WriteIco(string path, params int[] sizes)
+        {
+            if (sizes.Length == 0) sizes = new[] { 16, 20, 24, 32, 40, 48, 64, 256 };
+            var frames = new List<byte[]>();
+            foreach (var s in sizes)
+            {
+                var src = new FormatConvertedBitmap(Render(s), PixelFormats.Bgra32, null, 0);
+                if (s >= 256)
+                {
+                    // Large frame: PNG-compressed (the standard for 256 px).
+                    var enc = new PngBitmapEncoder();
+                    enc.Frames.Add(BitmapFrame.Create(src));
+                    using var ms = new MemoryStream();
+                    enc.Save(ms);
+                    frames.Add(ms.ToArray());
+                    continue;
+                }
+                // Small frames: classic 32-bit DIB (bottom-up BGRA + empty 1-bit AND mask) for widest compatibility.
+                var px = new byte[s * s * 4];
+                src.CopyPixels(px, s * 4, 0);
+                int maskStride = ((s + 31) / 32) * 4;
+                using var dib = new MemoryStream();
+                using (var bw = new BinaryWriter(dib, System.Text.Encoding.UTF8, true))
+                {
+                    bw.Write(40); bw.Write(s); bw.Write(s * 2); bw.Write((short)1); bw.Write((short)32);
+                    bw.Write(0); bw.Write(s * s * 4 + maskStride * s); bw.Write(0); bw.Write(0); bw.Write(0); bw.Write(0);
+                    for (int y = s - 1; y >= 0; y--) bw.Write(px, y * s * 4, s * 4);
+                    bw.Write(new byte[maskStride * s]);
+                }
+                frames.Add(dib.ToArray());
+            }
+            using var fs = File.Create(path);
+            using var w = new BinaryWriter(fs);
+            w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length); // ICONDIR
+            int offset = 6 + 16 * sizes.Length;
+            for (int i = 0; i < sizes.Length; i++)                               // ICONDIRENTRY
+            {
+                w.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+                w.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+                w.Write((byte)0); w.Write((byte)0);
+                w.Write((short)1); w.Write((short)32);
+                w.Write(frames[i].Length); w.Write(offset);
+                offset += frames[i].Length;
+            }
+            foreach (var f in frames) w.Write(f);
+        }
+
         static BitmapSource Render(int size)
         {
             var dv = new DrawingVisual();
