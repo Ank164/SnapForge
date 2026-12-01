@@ -14,6 +14,70 @@ namespace SnapForge
     {
         public static async Task<int> Run(string outDir, string only = null)
         {
+            if (only != null && only.StartsWith("smart:"))
+            {
+                // Diagnostics: overlay smart selection over real app windows (read-only, no input sent).
+                Directory.CreateDirectory(outDir);
+                var mlog = new List<string>();
+                void MLog(string s) { mlog.Add(s); File.WriteAllLines(Path.Combine(outDir, "selftest.log"), mlog); }
+                Settings.Load();
+                Settings.Current.SmartSelect = true;
+                foreach (var name in only.Substring(6).Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var proc = System.Diagnostics.Process.GetProcessesByName(name).FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero);
+                    if (proc == null) { MLog($"{name}: no window"); continue; }
+                    Native.SetForegroundWindow(proc.MainWindowHandle);
+                    await Task.Delay(1000);
+                    Native.GetWindowRect(proc.MainWindowHandle, out var wr);
+                    int cx = (wr.Left + wr.Right) / 2, cy = wr.Top + (int)((wr.Bottom - wr.Top) * 0.55);
+                    var shot = ScreenCapture.CaptureVirtualScreen(false);
+                    var ov = new CaptureOverlay(shot, ScreenCapture.EnumerateWindows(), null);
+                    ov.Show();
+                    await Task.Delay(300);
+                    var first = await ov.SmartAtForTest(cx, cy, 0);
+                    await Task.Delay(4500);
+                    var later = await ov.SmartAtForTest(cx, cy, 0);
+                    var up1 = await ov.SmartAtForTest(cx, cy, 1);
+                    await ov.SmartAtForTest(cx, cy, 0);
+                    await Task.Delay(200);
+                    SaveWindow(ov, Path.Combine(outDir, $"smart-{name}.png"), 0.6);
+                    ov.Close();
+                    string S(Int32Rect? r) => r is Int32Rect x ? $"{x.Width}x{x.Height}" : "none";
+                    MLog($"{name}: window {wr.Right - wr.Left}x{wr.Bottom - wr.Top}; hover at page centre → first {S(first)}, after rescans {S(later)}, one wheel step up {S(up1)}");
+                }
+                MLog("DONE");
+                return 0;
+            }
+            if (only != null && only.StartsWith("scan:"))
+            {
+                // Diagnostics: --selftest <dir> scan:procA,procB  (read-only: walks window structure, no input)
+                Directory.CreateDirectory(outDir);
+                var slog = new List<string>();
+                void SLog(string s) { slog.Add(s); File.WriteAllLines(Path.Combine(outDir, "selftest.log"), slog); }
+                var names = only.Substring(5).Split(',', StringSplitOptions.RemoveEmptyEntries);
+                var wins = ScreenCapture.EnumerateWindows();
+                var vs = ScreenCapture.VirtualScreen;
+                foreach (var name in names)
+                {
+                    foreach (var p in System.Diagnostics.Process.GetProcessesByName(name).Where(p => p.MainWindowHandle != IntPtr.Zero))
+                    {
+                        var w = wins.FirstOrDefault(x => x.Handle == p.MainWindowHandle);
+                        if (w == null) { SLog($"{name}: main window not visible"); continue; }
+                        var abs = new Int32Rect(w.Bounds.X + vs.X, w.Bounds.Y + vs.Y, w.Bounds.Width, w.Bounds.Height);
+                        for (int pass = 1; pass <= 2; pass++)
+                        {
+                            var rects = await Task.Run(() => UiElementCache.Scan(w.Handle, abs));
+                            int cx = abs.X + abs.Width / 2, cy = abs.Y + abs.Height / 2;
+                            var hit = rects.Where(r => cx >= r.X && cy >= r.Y && cx < r.X + r.Width && cy < r.Y + r.Height)
+                                           .OrderBy(r => (long)r.Width * r.Height).FirstOrDefault();
+                            SLog($"{name} pass {pass}: {UiElementCache.LastStats}; centre picks {(hit.Width > 0 ? $"{hit.Width}x{hit.Height}" : "nothing (whole window)")} of window {abs.Width}x{abs.Height}");
+                            if (pass == 1) await Task.Delay(2000);
+                        }
+                    }
+                }
+                SLog("DONE");
+                return 0;
+            }
             if (only == "features")
             {
                 Directory.CreateDirectory(outDir);

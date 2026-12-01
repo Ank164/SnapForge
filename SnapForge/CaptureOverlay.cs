@@ -59,6 +59,7 @@ namespace SnapForge
             {
                 if (_pending == null && _downPx == null && IsVisible) UpdateAt(_lastDip);
             }));
+            Closed += (s, e) => _elements.Close();
             _shot = shot;
             _windows = windows;
             _w = shot.PixelWidth;
