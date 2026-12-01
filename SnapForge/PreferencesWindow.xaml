@@ -61,6 +61,7 @@
             <StackPanel Orientation="Horizontal">
                 <RadioButton x:Name="TabGeneral" Content="General" GroupName="pt" Style="{StaticResource PrefTab}" Checked="Tab_Checked" IsChecked="True"/>
                 <RadioButton x:Name="TabCapture" Content="Capture" GroupName="pt" Style="{StaticResource PrefTab}" Checked="Tab_Checked"/>
+                <RadioButton x:Name="TabEditor" Content="Editor" GroupName="pt" Style="{StaticResource PrefTab}" Checked="Tab_Checked"/>
                 <RadioButton x:Name="TabHotkeys" Content="Hotkeys" GroupName="pt" Style="{StaticResource PrefTab}" Checked="Tab_Checked"/>
             </StackPanel>
         </Border>
@@ -121,6 +122,8 @@
                         <StackPanel>
                             <TextBlock Text="Screenshots" Style="{StaticResource GroupTitle}"/>
                             <CheckBox x:Name="HideCheck" Content="Hide SnapForge windows during capture"/>
+                            <CheckBox x:Name="SmartCheck" Content="Detect UI elements inside windows (panels, toolbars, buttons)"/>
+                            <TextBlock Style="{StaticResource Hint}" Text="Hover over the title bar to select the whole window. Scroll the mouse wheel to step to a larger or smaller element."/>
                             <CheckBox x:Name="MagnifierCheck" Content="Show magnifier"/>
                             <CheckBox x:Name="CrosshairCheck" Content="Show crosshair lines"/>
                         </StackPanel>
@@ -141,6 +144,57 @@
                                     <ComboBoxItem Content="Very high (60 fps)"/>
                                 </ComboBox>
                             </DockPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Editor -->
+            <ScrollViewer x:Name="EditorPage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Saving" Style="{StaticResource GroupTitle}"/>
+                            <DockPanel Margin="0,2,0,6">
+                                <TextBlock Text="Default format" VerticalAlignment="Center" Width="130"/>
+                                <ComboBox x:Name="FormatBox" Width="200" HorizontalAlignment="Left" Style="{StaticResource DarkCombo}">
+                                    <ComboBoxItem Content="PNG (best for screenshots)" Tag="png"/>
+                                    <ComboBoxItem Content="JPEG" Tag="jpg"/>
+                                    <ComboBoxItem Content="GIF" Tag="gif"/>
+                                    <ComboBoxItem Content="BMP" Tag="bmp"/>
+                                    <ComboBoxItem Content="TIFF" Tag="tif"/>
+                                </ComboBox>
+                            </DockPanel>
+                            <DockPanel Margin="0,2,0,6">
+                                <TextBlock Text="JPEG quality" VerticalAlignment="Center" Width="130"/>
+                                <TextBlock x:Name="JpegValue" DockPanel.Dock="Right" Width="40" VerticalAlignment="Center" Foreground="{DynamicResource FgDim}"/>
+                                <Slider x:Name="JpegSlider" Minimum="40" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center" ValueChanged="JpegSlider_ValueChanged"/>
+                            </DockPanel>
+                            <TextBlock Text="Save As starts in" Margin="0,4,0,4"/>
+                            <RadioButton x:Name="RememberFolderRadio" Content="The last folder I saved to" GroupName="savefolder" Foreground="{DynamicResource Fg}" Margin="0,2"/>
+                            <RadioButton x:Name="FixedFolderRadio" Content="Always this folder:" GroupName="savefolder" Foreground="{DynamicResource Fg}" Margin="0,2"/>
+                            <DockPanel Margin="22,4,0,0">
+                                <Button DockPanel.Dock="Right" Content="Browse…" Style="{StaticResource BarButton}" Background="{DynamicResource Panel2}" Margin="6,0,0,0" Click="BrowseSaveFolder_Click"/>
+                                <TextBox x:Name="SaveFolderBox" Height="30"/>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Group}">
+                        <StackPanel>
+                            <TextBlock Text="Editing" Style="{StaticResource GroupTitle}"/>
+                            <DockPanel Margin="0,2,0,6">
+                                <TextBlock Text="Open captures at" VerticalAlignment="Center" Width="130"/>
+                                <ComboBox x:Name="ZoomBox" Width="200" HorizontalAlignment="Left" Style="{StaticResource DarkCombo}">
+                                    <ComboBoxItem Content="Fit to window"/>
+                                    <ComboBoxItem Content="Actual size (100%)"/>
+                                </ComboBox>
+                            </DockPanel>
+                            <DockPanel Margin="0,2,0,6">
+                                <TextBlock Text="Text font" VerticalAlignment="Center" Width="130"/>
+                                <ComboBox x:Name="FontBox" Width="200" HorizontalAlignment="Left" Style="{StaticResource DarkCombo}"/>
+                            </DockPanel>
+                            <CheckBox x:Name="TrayCheck" Content="Show the library tray at the bottom of the editor"/>
+                            <CheckBox x:Name="ConfirmDeleteCheck" Content="Ask before moving library items to the Recycle Bin"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

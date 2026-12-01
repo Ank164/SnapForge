@@ -34,6 +34,7 @@ namespace SnapForge
             new(Tool.Step, "Step", Key.N, null, false, "1"),
             new(Tool.Blur, "Blur", Key.B, "M3,3 h4 v4 h-4 Z M11,3 h4 v4 h-4 Z M7,7 h4 v4 h-4 Z M15,7 h2 v4 h-2 Z M3,11 h4 v4 h-4 Z M11,11 h4 v4 h-4 Z", true),
             new(Tool.Spotlight, "Spotlight", Key.O, "M2,3 L18,3 L18,17 L2,17 Z M6,7 L14,7 L14,13 L6,13 Z"),
+            new(Tool.Stamp, "Stamp", Key.K, "M10,1.5 L12.6,7.2 L18.6,7.7 L14,11.7 L15.4,17.7 L10,14.5 L4.6,17.7 L6,11.7 L1.4,7.7 L7.4,7.2 Z"),
             new(Tool.Crop, "Crop", Key.X, "M6,2 L6,14 L18,14 M2,6 L14,6 L14,18"),
         };
 
@@ -87,8 +88,18 @@ namespace SnapForge
             Closing += (s, e) => { CommitTextEdit(); SaveIfDirty(); CloseVideo(); };
 
             _ready = true;
+            ApplyPreferences();
             SetTool(Tool.Arrow);
             UpdateEmptyState();
+        }
+
+        /// <summary>Applies Preferences > Editor (called at start-up and whenever Preferences are saved).</summary>
+        public void ApplyPreferences()
+        {
+            var s = Settings.Current;
+            TrayBar.Visibility = s.ShowTray ? Visibility.Visible : Visibility.Collapsed;
+            if (Board.TemplateFor(Tool.Text) is TextAnnotation t) t.FontName = s.DefaultFont;
+            if (Board.TemplateFor(Tool.Callout) is CalloutAnnotation c) c.FontName = s.DefaultFont;
         }
 
         // ================================================================== tool rail & swatches
@@ -107,7 +118,7 @@ namespace SnapForge
                 rb.Checked += (s, e) => { if (_ready) SetTool(tool); };
                 ToolRail.Children.Add(rb);
                 _toolButtons[t.Tool] = rb;
-                if (t.Tool == Tool.Select || t.Tool == Tool.Spotlight)
+                if (t.Tool == Tool.Select || t.Tool == Tool.Stamp)
                     ToolRail.Children.Add(new Border { Height = 1, Background = (Brush)FindResource("Line"), Margin = new Thickness(6, 2, 6, 6) });
             }
         }
@@ -245,6 +256,7 @@ namespace SnapForge
                     ShadowCheck.IsChecked = a.Shadow;
                     MarkSwatches(a);
                 }
+                RefreshGalleries(a);
                 ToolHint.Text = HintFor(Board.Tool, Board.Selected);
             }
             finally { _updatingProps = false; }
@@ -282,6 +294,7 @@ namespace SnapForge
                 Tool.Step => "Click to drop numbered steps. Numbers count up automatically.",
                 Tool.Blur => "Drag over sensitive info (emails, passwords, faces) to pixelate it.",
                 Tool.Spotlight => "Drag around the area to keep bright — everything else is dimmed.",
+                Tool.Stamp => "Pick a stamp below, then click to place it or drag to size it. Add your own images with +.",
                 Tool.Crop => "Drag to choose the area to keep, then press Enter or double-click inside. Esc cancels.",
                 _ => ""
             };
@@ -418,7 +431,7 @@ namespace SnapForge
             UpdateEmptyState();
             UpdateStatus();
             RefreshProps();
-            Dispatcher.BeginInvoke(new Action(ZoomToFit), DispatcherPriority.Loaded);
+            Dispatcher.BeginInvoke(new Action(() => { if (Settings.Current.DefaultZoom == 1) SetZoom(1.0); else ZoomToFit(); }), DispatcherPriority.Loaded);
 
             var item = _items.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase));
             if (item == null) { RefreshTray(); item = _items.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)); }
@@ -503,7 +516,8 @@ namespace SnapForge
         void TrayDelete_Click(object sender, RoutedEventArgs e)
         {
             if (TrayList.SelectedItem is not LibraryItem item) return;
-            if (MessageBox.Show(this, $"Move \"{item.Title}\" to the Recycle Bin?", "SnapForge", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            if (Settings.Current.ConfirmDelete &&
+                MessageBox.Show(this, $"Move \"{item.Title}\" to the Recycle Bin?", "SnapForge", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
             if (string.Equals(item.Path, _path, StringComparison.OrdinalIgnoreCase))
             {
@@ -595,6 +609,14 @@ namespace SnapForge
 
         void SaveAs_Click(object sender, RoutedEventArgs e) => SaveAs();
 
+        /// <summary>Preferences > Editor > "Save As starts in".</summary>
+        static string SaveAsFolder()
+        {
+            var s = Settings.Current;
+            string dir = s.SaveFolderMode == 1 ? s.SaveFolder : s.LastSaveFolder;
+            return !string.IsNullOrEmpty(dir) && System.IO.Directory.Exists(dir) ? dir : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+        }
+
         void SaveAs()
         {
             if (_isVideo) { _ = SaveVideoAs(false); return; }
@@ -604,9 +626,14 @@ namespace SnapForge
             {
                 Filter = "PNG image|*.png|JPEG image|*.jpg|Bitmap|*.bmp|GIF image|*.gif|TIFF image|*.tif|SnapForge capture (editable)|*.snapx",
                 FileName = _path != null ? IOPath.GetFileNameWithoutExtension(_path) : "Capture",
-                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
+                InitialDirectory = SaveAsFolder(),
+                FilterIndex = Settings.Current.DefaultSaveFormat switch { "jpg" => 2, "bmp" => 3, "gif" => 4, "tif" => 5, _ => 1 },
+                DefaultExt = "." + Settings.Current.DefaultSaveFormat,
+                AddExtension = true
             };
             if (dlg.ShowDialog(this) != true) return;
+            Settings.Current.LastSaveFolder = IOPath.GetDirectoryName(dlg.FileName);
+            Settings.Save();
             try
             {
                 var flat = Board.Flatten();

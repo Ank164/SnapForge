@@ -9,7 +9,7 @@ using System.Windows.Media.Imaging;
 
 namespace SnapForge
 {
-    public enum Tool { Select, Arrow, Line, Rectangle, Ellipse, Highlight, Pen, Text, Callout, Step, Blur, Spotlight, Crop }
+    public enum Tool { Select, Arrow, Line, Rectangle, Ellipse, Highlight, Pen, Text, Callout, Step, Blur, Spotlight, Stamp, Crop }
 
     public sealed class RenderCtx
     {
@@ -42,6 +42,7 @@ namespace SnapForge
     [JsonDerivedType(typeof(TextAnnotation), "text")]
     [JsonDerivedType(typeof(CalloutAnnotation), "callout")]
     [JsonDerivedType(typeof(StepAnnotation), "step")]
+    [JsonDerivedType(typeof(StampAnnotation), "stamp")]
     public abstract class Annotation
     {
         public string Stroke { get; set; } = "#FFE53935";
@@ -151,6 +152,7 @@ namespace SnapForge
             [Tool.Step] = new StepAnnotation { FontSize = 22 },
             [Tool.Blur] = new BlurAnnotation { Thickness = 12, Shadow = false },
             [Tool.Spotlight] = new SpotlightAnnotation { Opacity = 0.6, Shadow = false },
+            [Tool.Stamp] = new StampAnnotation { Stamp = "check", Stroke = "#FFE53935", Shadow = true },
         };
     }
 

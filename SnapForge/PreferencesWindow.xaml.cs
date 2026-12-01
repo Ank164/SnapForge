@@ -44,7 +44,7 @@ namespace SnapForge
             Icon = IconFactory.WindowIcon;
             BuildHotkeyRows();
             LoadFromSettings();
-            (tab == 1 ? TabCapture : tab == 2 ? TabHotkeys : TabGeneral).IsChecked = true;
+            (tab == 1 ? TabCapture : tab == 2 ? TabEditor : tab == 3 ? TabHotkeys : TabGeneral).IsChecked = true;
         }
 
         void Tab_Checked(object sender, RoutedEventArgs e)
@@ -53,6 +53,7 @@ namespace SnapForge
             GeneralPage.Visibility = TabGeneral.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             CapturePage.Visibility = TabCapture.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             HotkeysPage.Visibility = TabHotkeys.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            EditorPage.Visibility = TabEditor.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
 
         void LoadFromSettings()
@@ -62,6 +63,7 @@ namespace SnapForge
             ThemeBox.SelectedIndex = Math.Clamp(s.Theme, 0, 2);
             LibraryBox.Text = s.LibraryFolder;
             HideCheck.IsChecked = s.HideDuringCapture;
+            SmartCheck.IsChecked = s.SmartSelect;
             MagnifierCheck.IsChecked = s.ShowMagnifier;
             CrosshairCheck.IsChecked = s.ShowCrosshair;
             CountdownCheck.IsChecked = s.VideoCountdown;
@@ -69,6 +71,20 @@ namespace SnapForge
             HardwareCheck.IsChecked = s.HardwareEncoding;
             QualityBox.SelectedIndex = s.VideoFps <= 15 ? 0 : s.VideoFps >= 60 ? 2 : 1;
             foreach (var r in _rows) r.Load(Hotkeys.Get(r.Action.Id));
+
+            // Editor
+            FormatBox.SelectedItem = FormatBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.DefaultSaveFormat) ?? FormatBox.Items[0];
+            JpegSlider.Value = Math.Clamp(s.JpegQuality, 40, 100);
+            JpegValue.Text = $"{JpegSlider.Value:0}";
+            (s.SaveFolderMode == 1 ? FixedFolderRadio : RememberFolderRadio).IsChecked = true;
+            SaveFolderBox.Text = string.IsNullOrEmpty(s.SaveFolder) ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) : s.SaveFolder;
+            ZoomBox.SelectedIndex = s.DefaultZoom == 1 ? 1 : 0;
+            FontBox.Items.Clear();
+            foreach (var f in new[] { "Segoe UI", "Arial", "Calibri", "Verdana", "Tahoma", "Georgia", "Times New Roman", "Consolas", "Comic Sans MS", "Impact" })
+                FontBox.Items.Add(new ComboBoxItem { Content = f, Tag = f, FontFamily = new FontFamily(f) });
+            FontBox.SelectedItem = FontBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == s.DefaultFont) ?? FontBox.Items[0];
+            TrayCheck.IsChecked = s.ShowTray;
+            ConfirmDeleteCheck.IsChecked = s.ConfirmDelete;
             ShowHotkeyStatus(App.Current.HotkeyFailures);
         }
 
@@ -154,6 +170,7 @@ namespace SnapForge
             }
 
             s.HideDuringCapture = HideCheck.IsChecked == true;
+            s.SmartSelect = SmartCheck.IsChecked == true;
             s.ShowMagnifier = MagnifierCheck.IsChecked == true;
             s.ShowCrosshair = CrosshairCheck.IsChecked == true;
             s.VideoCountdown = CountdownCheck.IsChecked == true;
@@ -161,6 +178,14 @@ namespace SnapForge
             s.HardwareEncoding = HardwareCheck.IsChecked == true;
             s.VideoFps = QualityBox.SelectedIndex switch { 0 => 15, 2 => 60, _ => 30 };
             s.Hotkeys = specs;
+            s.DefaultSaveFormat = (FormatBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "png";
+            s.JpegQuality = (int)JpegSlider.Value;
+            s.SaveFolderMode = FixedFolderRadio.IsChecked == true ? 1 : 0;
+            s.SaveFolder = SaveFolderBox.Text.Trim();
+            s.DefaultZoom = ZoomBox.SelectedIndex == 1 ? 1 : 0;
+            s.DefaultFont = (FontBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "Segoe UI";
+            s.ShowTray = TrayCheck.IsChecked == true;
+            s.ConfirmDelete = ConfirmDeleteCheck.IsChecked == true;
             Settings.Save();
 
             var result = App.Current.RegisterHotkeys();
@@ -168,6 +193,7 @@ namespace SnapForge
             ShowHotkeyStatus(failed);
             App.Current.Launcher?.LoadFromSettings();
             if (folderChanged) App.Current.Editor?.RefreshTray();
+            App.Current.Editor?.ApplyPreferences();
 
             if (failed.Count > 0)
             {
@@ -193,6 +219,17 @@ namespace SnapForge
         {
             var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Choose the SnapForge library folder", InitialDirectory = LibraryBox.Text };
             if (dlg.ShowDialog(this) == true) LibraryBox.Text = dlg.FolderName;
+        }
+
+        void JpegSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (JpegValue != null) JpegValue.Text = $"{e.NewValue:0}";
+        }
+
+        void BrowseSaveFolder_Click(object sender, RoutedEventArgs e)
+        {
+            var dlg = new Microsoft.Win32.OpenFolderDialog { Title = "Choose where Save As starts", InitialDirectory = SaveFolderBox.Text };
+            if (dlg.ShowDialog(this) == true) { SaveFolderBox.Text = dlg.FolderName; FixedFolderRadio.IsChecked = true; }
         }
 
         void OpenLibrary_Click(object sender, RoutedEventArgs e)

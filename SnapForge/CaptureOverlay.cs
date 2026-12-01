@@ -44,6 +44,10 @@ namespace SnapForge
         public OverlayAction Action { get; private set; } = OverlayAction.Image;
 
         readonly bool _actionBar;
+        readonly UiElementCache _elements = new UiElementCache();
+        Int32Rect? _smallest;
+        int _level, _levels;
+        Point _lastDip;
         readonly Canvas _ui = new Canvas();
         Border _bar;
         Int32Rect? _pending;
@@ -51,6 +55,10 @@ namespace SnapForge
         public CaptureOverlay(BitmapSource shot, List<WindowInfo> windows, string help = null, bool actionBar = false)
         {
             _actionBar = actionBar;
+            _elements.Ready += h => Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (_pending == null && _downPx == null && IsVisible) UpdateAt(_lastDip);
+            }));
             _shot = shot;
             _windows = windows;
             _w = shot.PixelWidth;
@@ -114,7 +122,7 @@ namespace SnapForge
 
             _help = new TextBlock
             {
-                Text = help ?? "Click a window  •  Drag to select a region  •  Enter = full screen  •  Esc = cancel",
+                Text = help ?? "Click a window or UI element  •  Title bar = whole window  •  Wheel = bigger/smaller  •  Drag for a region  •  Esc = cancel",
                 Foreground = Brushes.White, FontSize = 13, Padding = new Thickness(14, 7, 14, 7),
                 Background = new SolidColorBrush(Color.FromArgb(220, 28, 30, 34))
             };
@@ -172,9 +180,58 @@ namespace SnapForge
             return new Int32Rect(x1, y1, Math.Max(0, x2 - x1), Math.Max(0, y2 - y1));
         }
 
-        Int32Rect? WindowAt(int x, int y)
+        static bool Inside(Int32Rect b, int x, int y) => x >= b.X && y >= b.Y && x < b.X + b.Width && y < b.Y + b.Height;
+
+        Int32Rect? ClipToScreen(Int32Rect b)
         {
-            static bool Inside(Int32Rect b, int x, int y) => x >= b.X && y >= b.Y && x < b.X + b.Width && y < b.Y + b.Height;
+            int x1 = Math.Max(0, b.X), y1 = Math.Max(0, b.Y);
+            int x2 = Math.Min(_w, b.X + b.Width), y2 = Math.Min(_h, b.Y + b.Height);
+            return x2 - x1 > 0 && y2 - y1 > 0 ? new Int32Rect(x1, y1, x2 - x1, y2 - y1) : null;
+        }
+
+        /// <summary>
+        /// Smart selection: the smallest UI element under the pointer (panel, toolbar, list…),
+        /// the whole window over its title bar, and the mouse wheel steps to larger / smaller elements.
+        /// </summary>
+        Int32Rect? SmartAt(int x, int y)
+        {
+            var w = HitWindow(x, y);
+            if (w == null) return null;
+            var win = ClipToScreen(w.Bounds);
+            if (win == null || !Settings.Current.SmartSelect) { _smallest = null; return win; }
+
+            uint dpi = Native.GetDpiForWindow(w.Handle);
+            double scale = dpi > 0 ? dpi / 96.0 : 1.0;
+            if (y - w.Bounds.Y < 34 * scale) { _smallest = null; _level = 0; return win; } // title bar → whole window
+
+            var vs = ScreenCapture.VirtualScreen;
+            var rects = _elements.Get(w.Handle, new Int32Rect(w.Bounds.X + vs.X, w.Bounds.Y + vs.Y, w.Bounds.Width, w.Bounds.Height));
+            if (rects == null) return win; // still scanning; Ready refreshes the highlight
+
+            var cands = new List<Int32Rect>();
+            foreach (var r in rects)
+            {
+                var rel = new Int32Rect(r.X - vs.X, r.Y - vs.Y, r.Width, r.Height);
+                if (Inside(rel, x, y) && ClipToScreen(rel) is Int32Rect c) cands.Add(c);
+            }
+            cands.Sort((a, b) => ((long)a.Width * a.Height).CompareTo((long)b.Width * b.Height));
+            cands.Add(win.Value);
+            if (_smallest == null || !_smallest.Value.Equals(cands[0])) { _smallest = cands[0]; _level = 0; }
+            _level = Math.Clamp(_level, 0, cands.Count - 1);
+            _levels = cands.Count;
+            return cands[_level];
+        }
+
+        protected override void OnMouseWheel(MouseWheelEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            if (_pending != null || _downPx != null) return;
+            _level = Math.Clamp(_level + (e.Delta > 0 ? 1 : -1), 0, Math.Max(0, _levels - 1)); // wheel up = bigger
+            UpdateAt(_lastDip);
+        }
+
+        WindowInfo HitWindow(int x, int y)
+        {
             foreach (var w in _windows)
             {
                 if (!Inside(w.Bounds, x, y)) continue;
@@ -189,18 +246,14 @@ namespace SnapForge
                         if (!Inside(w.Bounds, x, y)) continue; // pointer is over the transparent margin
                     }
                 }
-                var b = w.Bounds;
-                {
-                    int x1 = Math.Max(0, b.X), y1 = Math.Max(0, b.Y);
-                    int x2 = Math.Min(_w, b.X + b.Width), y2 = Math.Min(_h, b.Y + b.Height);
-                    if (x2 - x1 > 0 && y2 - y1 > 0) return new Int32Rect(x1, y1, x2 - x1, y2 - y1);
-                }
+                if (ClipToScreen(w.Bounds) != null) return w;
             }
             return null;
         }
 
         void UpdateAt(Point dip)
         {
+            _lastDip = dip;
             if (_root.ActualWidth <= 0) return;
             double W = _root.ActualWidth, H = _root.ActualHeight;
             var px = ToPx(dip);
@@ -214,7 +267,7 @@ namespace SnapForge
             }
             else
             {
-                _current = WindowAt(ix, iy);
+                _current = SmartAt(ix, iy);
             }
 
             _hLine.X1 = 0; _hLine.X2 = W; _hLine.Y1 = _hLine.Y2 = Math.Round(dip.Y) + 0.5;
@@ -327,6 +380,26 @@ namespace SnapForge
         {
             _magBox.Visibility = Settings.Current.ShowMagnifier ? Visibility.Visible : Visibility.Collapsed;
             _hLine.Visibility = _vLine.Visibility = Settings.Current.ShowCrosshair ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        /// <summary>Test hook: smart selection at an absolute screen point, after stepping the wheel <paramref name="wheelUp"/> times.</summary>
+        internal async System.Threading.Tasks.Task<Int32Rect?> SmartAtForTest(int absX, int absY, int wheelUp)
+        {
+            var vs = ScreenCapture.VirtualScreen;
+            int x = absX - vs.X, y = absY - vs.Y;
+            for (int i = 0; i < 100; i++)
+            {
+                var w = HitWindow(x, y);
+                if (w == null || _elements.Get(w.Handle, new Int32Rect(w.Bounds.X + vs.X, w.Bounds.Y + vs.Y, w.Bounds.Width, w.Bounds.Height)) != null) break;
+                await System.Threading.Tasks.Task.Delay(50);
+            }
+            _smallest = null;
+            SmartAt(x, y);
+            _level = Math.Max(0, wheelUp);
+            var r = SmartAt(x, y);
+            _current = r;
+            DrawSelection(r);
+            return r is Int32Rect rr ? new Int32Rect(rr.X + vs.X, rr.Y + vs.Y, rr.Width, rr.Height) : null;
         }
 
         internal void ShowActionBarForTest(Int32Rect r) => ShowActionBar(r);
