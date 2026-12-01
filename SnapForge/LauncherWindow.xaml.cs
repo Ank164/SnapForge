@@ -160,7 +160,7 @@ namespace SnapForge
             "Keyboard shortcuts");
 
         void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show(this,
-            "SnapForge 0.1\nScreen capture, annotation and recording for Windows.", "About SnapForge");
+            $"SnapForge {typeof(App).Assembly.GetName().Version?.ToString(3)}\nScreen capture, annotation and recording for Windows.", "About SnapForge");
 
         protected override void OnClosing(CancelEventArgs e)
         {
