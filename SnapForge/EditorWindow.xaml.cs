@@ -515,7 +515,22 @@ namespace SnapForge
 
         void TrayDelete_Click(object sender, RoutedEventArgs e)
         {
-            if (TrayList.SelectedItem is not LibraryItem item) return;
+            if (TrayList.SelectedItem is LibraryItem item) DeleteLibraryItem(item);
+        }
+
+        /// <summary>The ✕ on a thumbnail: deletes that item without opening it.</summary>
+        void TrayItemDelete_Click(object sender, RoutedEventArgs e)
+        {
+            e.Handled = true;
+            if ((sender as FrameworkElement)?.DataContext is LibraryItem item) DeleteLibraryItem(item);
+        }
+
+        /// <summary>Test hook: delete permanently instead of using the Recycle Bin.</summary>
+        internal static bool PermanentDeleteForTests;
+
+        /// <summary>Moves a library item to the Recycle Bin (asking first if that preference is on).</summary>
+        internal void DeleteLibraryItem(LibraryItem item)
+        {
             if (Settings.Current.ConfirmDelete &&
                 MessageBox.Show(this, $"Move \"{item.Title}\" to the Recycle Bin?", "SnapForge", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                 return;
@@ -532,7 +547,8 @@ namespace SnapForge
             }
             try
             {
-                Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path,
+                if (PermanentDeleteForTests) System.IO.File.Delete(item.Path);
+                else Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(item.Path,
                     Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
                 if (item.IsVideo) Library.DeleteVideoThumbnail(item.Path);
             }

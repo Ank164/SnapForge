@@ -214,10 +214,35 @@
                                         HorizontalAlignment="Left" VerticalAlignment="Bottom" Visibility="Collapsed">
                                     <TextBlock Text="▶ video" Foreground="White" FontSize="10"/>
                                 </Border>
+                                <!-- Delete (✕): shown on hover and on the selected thumbnail -->
+                                <Button x:Name="DeleteBtn" Width="20" Height="20" Margin="2" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        Visibility="Collapsed" Cursor="Hand" ToolTip="Delete (to Recycle Bin)" Focusable="False"
+                                        Click="TrayItemDelete_Click">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="b" Background="#D9202226" BorderBrush="#66FFFFFF" BorderThickness="1" CornerRadius="10">
+                                                <TextBlock Text="✕" Foreground="White" FontSize="10" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="b" Property="Background" Value="#E5484D"/>
+                                                    <Setter TargetName="b" Property="BorderBrush" Value="#E5484D"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
                             </Grid>
                             <DataTemplate.Triggers>
                                 <DataTrigger Binding="{Binding IsVideo}" Value="True">
                                     <Setter TargetName="Badge" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                    <Setter TargetName="DeleteBtn" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                    <Setter TargetName="DeleteBtn" Property="Visibility" Value="Visible"/>
                                 </DataTrigger>
                             </DataTemplate.Triggers>
                         </DataTemplate>

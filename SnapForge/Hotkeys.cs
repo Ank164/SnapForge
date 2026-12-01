@@ -26,6 +26,7 @@ namespace SnapForge
             new("record", "Video recording start / stop", Shift, Key.Snapshot),
             new("pause", "Video recording pause / resume", Shift, Key.F9),
             new("window", "Show / hide the capture window", Ctrl | Shift, Key.X),
+            new("repeat", "Repeat last capture (same area, no selection)", Ctrl | Shift | Alt, Key.Snapshot),
         };
 
         public static readonly Key[] Choices = BuildChoices();
