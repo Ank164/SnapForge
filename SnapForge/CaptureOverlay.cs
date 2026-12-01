@@ -190,7 +190,7 @@ namespace SnapForge
         }
 
         /// <summary>
-        /// Snagit-style smart selection: the smallest UI element under the pointer (panel, toolbar, list…),
+        /// Smart selection: the smallest UI element under the pointer (panel, toolbar, list…),
         /// the whole window over its title bar, and the mouse wheel steps to larger / smaller elements.
         /// </summary>
         Int32Rect? SmartAt(int x, int y)
