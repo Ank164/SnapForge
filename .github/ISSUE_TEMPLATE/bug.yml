@@ -1,0 +1,42 @@
+name: Bug
+description: Something doesn't work the way it should
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe what you saw. Paste a screenshot if it helps (Ctrl+V works here).
+      placeholder: "The arrow handles disappear when zoomed in to 200%."
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      placeholder: "Handles stay visible at any zoom level."
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Capture a window
+        2. Draw an arrow
+        3. Zoom to 200%
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Capture / selection
+        - Scrolling capture
+        - Editor / annotations
+        - Video recording
+        - Capture window / preferences
+        - Other
+  - type: input
+    id: version
+    attributes:
+      label: SnapForge version
+      description: Help → About SnapForge
+      placeholder: "0.2.0"
