@@ -1,0 +1,25 @@
+name: Feature idea
+description: Something new, or a small improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: One or two sentences is plenty. Screenshots and mock-ups are welcome.
+      placeholder: "Remember the last capture area so a hotkey can capture it again."
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it would help (optional)
+  - type: dropdown
+    id: size
+    attributes:
+      label: Rough size
+      options:
+        - Small tweak
+        - Medium
+        - Large
+        - Not sure
