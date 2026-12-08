@@ -87,8 +87,15 @@ namespace SnapForge
                     Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "SnapForge Library");
         }
 
+        /// <summary>
+        /// Set by the self-tests: tests change settings in memory only and must never overwrite the user's real
+        /// settings file (they once switched off Preview in Editor / Copy to Clipboard and moved the library).
+        /// </summary>
+        public static bool ReadOnly { get; set; }
+
         public static void Save()
         {
+            if (ReadOnly) return;
             try
             {
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FilePath));
