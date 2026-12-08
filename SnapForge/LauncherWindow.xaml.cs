@@ -27,7 +27,12 @@ namespace SnapForge
                 Settings.Current.LauncherWidth = ActualWidth;
                 Settings.Current.LauncherHeight = ActualHeight;
             };
-            IsVisibleChanged += (o, e) => { if (!IsVisible) Settings.Save(); };
+            IsVisibleChanged += (o, e) =>
+            {
+                if (IsVisible) return;
+                Settings.Save();
+                App.Current?.ScheduleCleanup(); // back to the tray: give memory back once things settle
+            };
 
             Loaded += (o, e) =>
             {

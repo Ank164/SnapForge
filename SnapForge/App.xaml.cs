@@ -433,6 +433,7 @@ namespace SnapForge
         {
             var rec = _recorder;
             if (rec == null) return null;
+            ScheduleCleanup(8000); // recording buffers and encoder objects
             _recorder = null;
             _hud?.Close(); _hud = null;
             _frame?.Close(); _frame = null;
@@ -495,8 +496,38 @@ namespace SnapForge
             }
         }
 
+        internal void HandleCaptureForTest(BitmapSource img) => HandleCapture(img);
+
+        // ------------------------------------------------------------------ idle memory cleanup
+        DispatcherTimer _cleanupTimer;
+        public int CleanupCount { get; private set; }
+
+        /// <summary>
+        /// Runs a full memory cleanup a few seconds after activity ends (capture, recording, editor closed).
+        /// When no SnapForge window is open it also returns unused memory to Windows.
+        /// </summary>
+        public void ScheduleCleanup(int delayMs = 6000)
+        {
+            if (_cleanupTimer == null)
+            {
+                _cleanupTimer = new DispatcherTimer(DispatcherPriority.Background);
+                _cleanupTimer.Tick += (s, e) =>
+                {
+                    _cleanupTimer.Stop();
+                    if (_capturing || _recorder != null) { ScheduleCleanup(); return; } // still busy: try again later
+                    bool windowsOpen = Windows.OfType<Window>().Any(w => w.IsVisible);
+                    MemoryCleanup.Collect(trimWorkingSet: !windowsOpen);
+                    CleanupCount++;
+                };
+            }
+            _cleanupTimer.Stop();
+            _cleanupTimer.Interval = TimeSpan.FromMilliseconds(delayMs);
+            _cleanupTimer.Start();
+        }
+
         void HandleCapture(BitmapSource img)
         {
+            ScheduleCleanup();
             img = ApplyEffect(img, Settings.Current.Effect);
             ShareCapture(img, Settings.Current.Share);
             bool copied = Settings.Current.CopyToClipboard && ClipboardHelper.SetImage(img);

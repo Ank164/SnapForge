@@ -86,6 +86,7 @@ namespace SnapForge
             Scroller.PreviewMouseWheel += OnWheel;
             Drop += OnDrop;
             Closing += (s, e) => { CommitTextEdit(); SaveIfDirty(); CloseVideo(); };
+            Closed += (s, e) => App.Current?.ScheduleCleanup(); // the editor holds large images and undo history
 
             _ready = true;
             ApplyPreferences();

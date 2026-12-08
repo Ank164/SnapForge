@@ -45,7 +45,8 @@ namespace SnapForge
                         if (_closed) return;
                         List<Int32Rect> again;
                         try { again = Scan(hwnd, windowAbs); } catch { continue; }
-                        if (again.Count > _done[hwnd].Count)
+                        if (_closed) return;
+                        if (!_done.TryGetValue(hwnd, out var current) || again.Count > current.Count)
                         {
                             _done[hwnd] = again;
                             Ready?.Invoke(hwnd);
@@ -58,8 +59,16 @@ namespace SnapForge
 
         volatile bool _closed;
 
-        /// <summary>Stops follow-up rescans (call when the overlay closes).</summary>
-        public void Close() => _closed = true;
+        /// <summary>
+        /// Stops follow-up rescans and drops the Ready subscriber (call when the overlay closes), so pending
+        /// rescans don't keep the closed overlay and its full-screen screenshot alive.
+        /// </summary>
+        public void Close()
+        {
+            _closed = true;
+            Ready = null;
+            _done.Clear();
+        }
 
         /// <summary>Diagnostics from the most recent scan.</summary>
         public static string LastStats;

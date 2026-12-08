@@ -40,6 +40,11 @@ namespace SnapForge
                 File.WriteAllLines(Path.Combine(outDir, "selftest.log"), clog);
                 return 0;
             }
+            if (only == "memory")
+            {
+                await MemoryTest(outDir);
+                return 0;
+            }
             if (only == "makeicon")
             {
                 // Build tool: --selftest <dir> makeicon  → writes <dir>\SnapForge.ico
@@ -754,6 +759,107 @@ namespace SnapForge
             Check(File.Exists(keep) && ed.Board.Image != null, "the open capture is untouched when another item is deleted");
             ed.Close();
             EditorWindow.PermanentDeleteForTests = false;
+        }
+
+        /// <summary>
+        /// --selftest &lt;dir&gt; memory : repeats typical activities and records memory after each phase,
+        /// both as-is (what the app would sit at) and after a forced full cleanup (what is truly still referenced).
+        /// </summary>
+        static async Task MemoryTest(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            var log = new List<string>();
+            void Log(string s) { log.Add(s); File.WriteAllLines(Path.Combine(outDir, "selftest.log"), log); }
+            Settings.Load();
+            Settings.Current.LibraryFolder = Path.Combine(outDir, "library");
+            var s = Settings.Current;
+            s.OpenInEditor = false; s.CopyToClipboard = false; s.Effect = 0; s.Share = 0;
+            s.RecordMic = false; s.RecordSystemAudio = false; s.VideoFps = 30;
+            App.Current.SuppressDialogs = true;
+            var proc = System.Diagnostics.Process.GetCurrentProcess();
+
+            string Mem()
+            {
+                proc.Refresh();
+                return $"private {proc.PrivateMemorySize64 / 1048576,4} MB, working set {proc.WorkingSet64 / 1048576,4} MB, .NET heap {GC.GetTotalMemory(false) / 1048576,4} MB";
+            }
+            // Measures what the app sits at on its own: right after the activity, and after it has been idle long
+            // enough for its scheduled cleanup to run (no cleanup is forced here).
+            async Task Phase(string name)
+            {
+                await Task.Delay(300);
+                string right = Mem();
+                int c0 = App.Current.CleanupCount;
+                await Task.Delay(9500);
+                Log($"{name,-30} | right after: {right} | after 9.5 s idle: {Mem()} | cleanups ran: {App.Current.CleanupCount - c0}");
+            }
+
+            await Phase("start");
+            var launcher = new LauncherWindow();
+            launcher.Show(); await Task.Delay(400); launcher.Hide();
+            await Phase("capture window shown + hidden");
+
+            // Captures through the overlay (the common case).
+            var sample = new Window { Width = 600, Height = 400, Left = 200, Top = 150, Topmost = true, Content = new System.Windows.Controls.TextBox { Text = "memory test" } };
+            sample.Show();
+            await Task.Delay(400);
+            for (int round = 1; round <= 3; round++)
+            {
+                for (int i = 0; i < 10; i++)
+                {
+                    var shot = ScreenCapture.CaptureVirtualScreen(false);
+                    var ov = new CaptureOverlay(shot, ScreenCapture.EnumerateWindows(), null, actionBar: true);
+                    ov.Show();
+                    await Task.Delay(120);
+                    ov.Close();
+                    App.Current.HandleCaptureForTest(ScreenCapture.Crop(shot, new Int32Rect(100, 100, 500, 350)));
+                }
+                await Phase($"10 captures (round {round})");
+            }
+
+            // Editor sessions: open, annotate, autosave (flatten), close.
+            for (int round = 1; round <= 3; round++)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    var ed = new EditorWindow();
+                    ed.Show();
+                    var path = Library.List().First();
+                    ed.OpenDocument(path);
+                    await Task.Delay(200);
+                    for (int k = 0; k < 5; k++)
+                    {
+                        ed.Board.Annotations.Add(new ArrowAnnotation { X1 = 10 + k * 20, Y1 = 10, X2 = 200, Y2 = 150 });
+                        ed.Board.Annotations.Add(new BlurAnnotation { X1 = 50, Y1 = 50, X2 = 250, Y2 = 150, Thickness = 10 });
+                        ed.Board.Redraw();
+                        ed.Board.NotifyChanged();
+                        ed.SaveIfDirty();
+                    }
+                    ed.Close();
+                    await Task.Delay(100);
+                }
+                await Phase($"3 editor sessions (round {round})");
+            }
+
+            // Smart-selection scans of a real window.
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(sample).Handle;
+            for (int round = 1; round <= 2; round++)
+            {
+                for (int i = 0; i < 10; i++) UiElementCache.Scan(hwnd, new Int32Rect(200, 150, 600, 400));
+                await Phase($"10 UI scans (round {round})");
+            }
+
+            // Short recordings.
+            for (int round = 1; round <= 2; round++)
+            {
+                await App.Current.StartRecording(new Int32Rect(200, 150, 600, 400), countdown: false);
+                await Task.Delay(2500);
+                await App.Current.StopRecording(false, openEditor: false);
+                await Phase($"3 s recording (round {round})");
+            }
+            sample.Close();
+            await Phase("idle (end)");
+            Log("DONE");
         }
 
         static bool _noAudio;
