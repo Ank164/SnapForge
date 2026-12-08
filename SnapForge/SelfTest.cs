@@ -14,6 +14,11 @@ namespace SnapForge
     {
         public static async Task<int> Run(string outDir, string only = null)
         {
+            // Never touch the user's real files: settings changes stay in memory, and per-user stores go to outDir.
+            Settings.ReadOnly = true;
+            QuickStyles.FilePath = Path.Combine(outDir, "quickstyles.json");
+            StampLibrary.CustomFolder = Path.Combine(outDir, "stamps");
+            StartupManager.RunKeyPath = @"Software\SnapForgeSelfTest\Run";
             if (only != null && only.StartsWith("checkicon:"))
             {
                 // --selftest <dir> checkicon:<exe>  → asks the Windows shell for the exe's icon at 32 and 256 px.
